@@ -135,6 +135,10 @@ func withContext(msg *waE2E.Message, ci *waE2E.ContextInfo) *waE2E.Message {
 		msg.AudioMessage.ContextInfo = ci
 	case msg.DocumentMessage != nil:
 		msg.DocumentMessage.ContextInfo = ci
+	case msg.ContactMessage != nil:
+		msg.ContactMessage.ContextInfo = ci
+	case msg.ContactsArrayMessage != nil:
+		msg.ContactsArrayMessage.ContextInfo = ci
 	}
 	return msg
 }

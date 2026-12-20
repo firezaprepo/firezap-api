@@ -32,6 +32,8 @@
 - [Reactions](#reactions)
 - [Replies, edits and deletes](#replies-edits-and-deletes)
 - [Groups](#groups)
+- [Communities and channels](#communities-and-channels)
+- [Chats, contacts and calls](#chats-contacts-and-calls)
 - [Sending limits](#sending-limits)
 - [Dashboard](#dashboard)
 - [Responsible use](#responsible-use)
@@ -74,6 +76,7 @@ Planned for the first releases:
 **Messages**
 - Text, images, video, documents, audio (including voice notes) and stickers
 - Reactions, replies (quoted messages), edit and delete
+- Contact cards (vCard), "typing…" and "recording audio…", mark chats as read
 - Delivery and read receipts
 - Per-instance send queue with configurable rate limits
 
@@ -81,7 +84,12 @@ Planned for the first releases:
 - Create groups, update name, description and picture
 - Add, remove, promote and demote participants
 - Invite links: create, revoke and join
-- Read group metadata and participant lists
+- Read group metadata and participant lists, preview an invite link without joining
+- Communities (create, list and link groups) and Channels (list, post text and media)
+
+**Contacts and calls**
+- Profile photos of contacts, groups and channels
+- Incoming call events, reject calls by request or automatically, with an optional message
 
 **Integrations**
 - Webhooks for every event, with signature verification and an outbox: nothing is lost when the server restarts or the receiver is down, and events that give up can be sent again
@@ -216,6 +224,12 @@ instance key for instance routes. The complete reference will be published as an
 | `DELETE` | `/instances/{id}` | Delete the instance |
 | `POST` | `/instances/{id}/messages/text` | Send a text message |
 | `POST` | `/instances/{id}/contacts/check` | Check which numbers are on WhatsApp (up to 20) |
+| `GET` | `/instances/{id}/contacts/{jid}/photo` | Profile photo of a contact, group or channel (`?preview=1` for the thumbnail) |
+| `POST` | `/instances/{id}/messages/contact` | Send one or more contact cards |
+| `POST` | `/instances/{id}/chats/presence` | Show "typing…" or "recording audio…" in a chat |
+| `POST` | `/instances/{id}/chats/read` | Mark a chat (or some messages) as read |
+| `POST` | `/instances/{id}/calls/reject` | Reject an incoming call |
+| `GET` `PUT` | `/instances/{id}/settings` | Per-instance options (automatic call rejection) |
 | `POST` | `/instances/{id}/messages/media` | Send image, video, document or audio |
 | `POST` | `/instances/{id}/media/download` | Download a received file |
 | `POST` | `/instances/{id}/messages/reaction` | React to a message |
@@ -230,6 +244,12 @@ instance key for instance routes. The complete reference will be published as an
 | `POST` | `/instances/{id}/groups/{jid}/invite/reset` | Revoke the invite link and make a new one |
 | `POST` | `/instances/{id}/groups/join` | Join a group with an invite link |
 | `POST` | `/instances/{id}/groups/{jid}/leave` | Leave a group |
+| `PUT` `DELETE` | `/instances/{id}/groups/{jid}/photo` | Change or remove the group photo |
+| `POST` | `/instances/{id}/groups/invite-info` | See the group behind an invite link without joining |
+| `POST` | `/instances/{id}/communities` | Create a community |
+| `GET` | `/instances/{id}/communities/{jid}/groups` | Groups linked to a community |
+| `POST` | `/instances/{id}/communities/{jid}/groups` | Link groups to a community or unlink them |
+| `GET` | `/instances/{id}/newsletters` | Channels this number follows or owns |
 | `PUT` | `/instances/{id}/webhook` | Configure the webhook |
 | `GET` | `/instances/{id}/webhook/failures` | Events that could not be delivered |
 | `POST` | `/instances/{id}/webhook/failures/retry` | Send failed events again (all, or `{"ids": [...]}`) |
@@ -262,7 +282,7 @@ Each instance can send events to a URL of your choice:
 | `message.status` | A message you sent was `delivered`, `read` or `played` (voice notes and videos) |
 | `connection.update` | The instance connected, disconnected or needs a new QR code |
 | `group.update` | Group name, description, settings or members changed, or this number joined a group |
-| `call.received` | Incoming call (logged; calls are not answered by the API) |
+| `call.update` | A call rang (`offer`), was answered (`accept`), rejected (`reject`) or ended (`terminate`) — see [Calls](#calls) |
 | `send.paused` | Sending was paused after failed sends in a row (`failures`, `until`, `lastError`) — see [Sending limits](#sending-limits) |
 
 `message.received` carries `sender`/`chat` as WhatsApp sends them — often a LID (`…@lid`), which is not a phone number — plus `senderPn` and, in private chats, `chatPn` with the phone-number JID when it is known. `chatType` says what kind of chat it is: `private`, `group`, `status` (WhatsApp Status), `broadcast` or `newsletter` (a Channel) — filter out the ones you do not handle. Deleted and edited messages arrive with `type` `revoke` or `edit` and the affected message id in `target`; reactions arrive with `type` `reaction`, the emoji in `text` (empty when the reaction was removed) and the message reacted to in `target`. A message that answers an earlier one carries `replyTo` with that message's `id` and `participant`.
@@ -363,7 +383,12 @@ a group admin, as on the phone.
 - **Settings** — `PATCH /instances/{id}/groups/{jid}` with any of `name`, `description`,
   `announce` (only admins send messages) and `locked` (only admins edit the group info).
 - **Invite links** — `GET …/invite` returns the link; `POST …/invite/reset` revokes it and
-  returns a new one. `POST /instances/{id}/groups/join` with `link` joins a group.
+  returns a new one. `POST /instances/{id}/groups/join` with `link` joins a group, and
+  `POST /instances/{id}/groups/invite-info` with `link` shows the group (name, description, size)
+  without joining.
+- **Photo** — `PUT /instances/{id}/groups/{jid}/photo` with the image in `url` or `base64` (JPEG
+  or PNG, at least 192×192). The API crops it to a square from the center and scales it to
+  640×640, as WhatsApp shows it. `DELETE` removes the photo.
 
 `group.update` reports changes with only the fields that changed: `name`, `description`,
 `announce`, `locked`, `join`, `leave`, `promote`, `demote`, `inviteReset` (the link itself
@@ -374,6 +399,68 @@ is never sent), and `joined: true` when this number joins or is added to a group
 > **Every person added counts as one message** in the sending limits (creating a group with 20
 > people counts as 21), and a request larger than `SEND_MAX_PER_MINUTE` is refused. Prefer
 > invite links.
+
+## Communities and channels
+
+**Communities** group related groups under one name, with an announcement group where only admins
+post to every member.
+
+- **Create** — `POST /instances/{id}/communities` with `name` and an optional `description`.
+  WhatsApp creates the announcement group with it.
+- **Groups of a community** — `GET /instances/{id}/communities/{jid}/groups` lists them;
+  `isAnnouncementGroup` marks the announcement group (post to it like to any group).
+- **Link and unlink** — `POST /instances/{id}/communities/{jid}/groups` with `action` (`link` or
+  `unlink`) and up to 20 `groups`. The answer is per group (`ok`, `error`).
+- **New group inside a community** — `POST /instances/{id}/groups` with `community`.
+
+Groups returned by the API carry `isCommunity`, `community` (the parent) and `isAnnouncementGroup`.
+
+**Channels** — `GET /instances/{id}/newsletters` lists the channels this number follows or owns,
+with `role` (`owner`, `admin`, `subscriber`), `subscribers`, `invite` and `picture`. To post, send a
+text or media message with the channel id (`…@newsletter`) in `to` — only owners and admins can.
+Channels take text and media; replies and contact cards are for chats and groups.
+
+## Chats, contacts and calls
+
+**Typing indicator** — `POST /instances/{id}/chats/presence` with `to` and `state`: `composing`
+("typing…"), `recording` ("recording audio…") or `paused` (stop). With `durationMs` (up to 30000)
+the state is cleared by itself — send it just before the message, like a person would. The number
+goes online only while the state is shown, so the phone keeps getting notifications. Presence is not
+a message and does not count in the sending limits.
+
+**Mark as read** — `POST /instances/{id}/chats/read` with `chat` sends the blue ticks for every
+message received in that chat since it was last read. The API keeps no messages: it remembers, in
+memory, only the ids of messages received since the server started (up to 100 per chat), and forgets
+a chat when it is answered or read on the phone. To mark specific messages, send `messageIds` (and,
+in a group, their `participant`). The answer says how many were `marked`.
+
+**Contact cards** — `POST /instances/{id}/messages/contact` with `to` and `contacts`, a list of 1 to
+10 `{name, phone, organization?, email?}`. The card has the WhatsApp id of the number, so the phone
+shows "Message" and "Add contact". `replyTo` works as in text messages.
+
+```bash
+curl -X POST https://api.example.com/instances/my-number/messages/contact \
+  -H "Authorization: Bearer INSTANCE_KEY" -H "Content-Type: application/json" \
+  -d '{"to": "5511999999999", "contacts": [{"name": "Support", "phone": "5511988887777"}]}'
+```
+
+**Profile photos** — `GET /instances/{id}/contacts/{jid}/photo` for a phone number, user, group
+or channel answers `{url, id, type}`; add `?preview=1` for the thumbnail. `404` means there is no
+photo, `403` that the person's privacy hides it from your number. The link expires after some days:
+download the file rather than storing the link. Answers are cached for an hour.
+
+### Calls
+
+The API cannot answer calls, but it tells you about them. `call.update` carries `callId`, `status`,
+`from`, `caller` and `callerPn` (the phone number when WhatsApp tells it), `video` for an offer, and
+`group` for a group call.
+
+- **Reject one call** — `POST /instances/{id}/calls/reject` with the `callId` and `from` of the event.
+- **Reject every call** — `PUT /instances/{id}/settings` with `{"rejectCalls": true,
+  "rejectCallMessage": "We do not take calls here — please send a message."}`. Each private call is
+  declined as soon as it rings and the message, if set, is sent to the caller through the normal
+  queue and limits. The event then has `autoRejected: true`. Group calls are never rejected
+  automatically.
 
 ## Sending limits
 
@@ -470,7 +557,8 @@ and the GDPR (EU).
 - [x] **v0.2** — Media, audio, reactions, receipts, send queue with rate limits
 - [x] **v0.3** — Groups (create, manage participants, invite links)
 - [x] **v0.4** — Dashboard (English and Portuguese), installer, daily limits and webhook outbox
-- [ ] **v0.5** — Cloud API (official) mode behind the same endpoints
+- [x] **v0.5** — Typing indicator, mark as read, calls (events and rejection), contact cards, profile and group photos, invite preview, communities and channels
+- [ ] **v0.6** — Cloud API (official) mode behind the same endpoints
 - [ ] **v1.0** — OpenAPI reference, Docker image, production hardening
 
 Ideas and priorities are discussed in [Issues](https://github.com/firezaprepo/firezap-api/issues).

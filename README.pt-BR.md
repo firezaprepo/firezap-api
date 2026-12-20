@@ -32,6 +32,8 @@
 - [Reações](#reações)
 - [Responder, editar e apagar](#responder-editar-e-apagar)
 - [Grupos](#grupos)
+- [Comunidades e canais](#comunidades-e-canais)
+- [Conversas, contatos e ligações](#conversas-contatos-e-ligações)
 - [Limites de envio](#limites-de-envio)
 - [Painel](#painel)
 - [Uso responsável](#uso-responsável)
@@ -74,6 +76,7 @@ Planejados para as primeiras versões:
 **Mensagens**
 - Texto, imagem, vídeo, documento, áudio (inclusive mensagem de voz) e figurinhas
 - Reações, respostas (mensagem citada), editar e apagar
+- Cartão de contato (vCard), "digitando…" e "gravando áudio…", marcar conversa como lida
 - Confirmação de entrega e de leitura
 - Fila de envio por instância, com limite de envio configurável
 
@@ -81,7 +84,12 @@ Planejados para as primeiras versões:
 - Criar grupos, alterar nome, descrição e foto
 - Adicionar, remover, promover e rebaixar participantes
 - Links de convite: criar, revogar e entrar
-- Ler os dados do grupo e a lista de participantes
+- Ler os dados do grupo e a lista de participantes, ver um link de convite sem entrar
+- Comunidades (criar, listar e vincular grupos) e Canais (listar, publicar texto e mídia)
+
+**Contatos e ligações**
+- Foto de perfil de contatos, grupos e canais
+- Evento de ligação recebida, recusar ligação por pedido ou automaticamente, com mensagem opcional
 
 **Integrações**
 - Webhooks para todos os eventos, com assinatura e caixa de saída: nada se perde se o servidor reiniciar ou o receptor cair, e o que desistiu pode ser reenviado
@@ -219,6 +227,12 @@ um arquivo OpenAPI.
 | `DELETE` | `/instances/{id}` | Apagar a instância |
 | `POST` | `/instances/{id}/messages/text` | Enviar mensagem de texto |
 | `POST` | `/instances/{id}/contacts/check` | Conferir quais números estão no WhatsApp (até 20) |
+| `GET` | `/instances/{id}/contacts/{jid}/photo` | Foto de perfil de contato, grupo ou canal (`?preview=1` para a miniatura) |
+| `POST` | `/instances/{id}/messages/contact` | Enviar um ou mais cartões de contato |
+| `POST` | `/instances/{id}/chats/presence` | Mostrar "digitando…" ou "gravando áudio…" numa conversa |
+| `POST` | `/instances/{id}/chats/read` | Marcar uma conversa (ou algumas mensagens) como lida |
+| `POST` | `/instances/{id}/calls/reject` | Recusar uma ligação recebida |
+| `GET` `PUT` | `/instances/{id}/settings` | Opções da instância (recusa automática de ligações) |
 | `POST` | `/instances/{id}/messages/media` | Enviar imagem, vídeo, documento ou áudio |
 | `POST` | `/instances/{id}/media/download` | Baixar um arquivo recebido |
 | `POST` | `/instances/{id}/messages/reaction` | Reagir a uma mensagem |
@@ -233,6 +247,12 @@ um arquivo OpenAPI.
 | `POST` | `/instances/{id}/groups/{jid}/invite/reset` | Revogar o link de convite e gerar outro |
 | `POST` | `/instances/{id}/groups/join` | Entrar num grupo pelo link de convite |
 | `POST` | `/instances/{id}/groups/{jid}/leave` | Sair de um grupo |
+| `PUT` `DELETE` | `/instances/{id}/groups/{jid}/photo` | Trocar ou remover a foto do grupo |
+| `POST` | `/instances/{id}/groups/invite-info` | Ver o grupo de um link de convite sem entrar |
+| `POST` | `/instances/{id}/communities` | Criar uma comunidade |
+| `GET` | `/instances/{id}/communities/{jid}/groups` | Grupos vinculados a uma comunidade |
+| `POST` | `/instances/{id}/communities/{jid}/groups` | Vincular grupos a uma comunidade ou desvincular |
+| `GET` | `/instances/{id}/newsletters` | Canais que este número segue ou administra |
 | `PUT` | `/instances/{id}/webhook` | Configurar o webhook |
 | `GET` | `/instances/{id}/webhook/failures` | Eventos que não foram entregues |
 | `POST` | `/instances/{id}/webhook/failures/retry` | Reenviar eventos que falharam (todos, ou `{"ids": [...]}`) |
@@ -265,7 +285,7 @@ Cada instância pode enviar os eventos para um endereço da sua escolha:
 | `message.status` | Uma mensagem enviada foi entregue (`delivered`), lida (`read`) ou ouvida/assistida (`played`, em mensagem de voz e vídeo) |
 | `connection.update` | A instância conectou, desconectou ou precisa de um QR code novo |
 | `group.update` | Mudou o nome, a descrição, as configurações ou os membros de um grupo, ou este número entrou num grupo |
-| `call.received` | Chegou uma ligação (registrada; a API não atende ligações) |
+| `call.update` | Uma ligação tocou (`offer`), foi atendida (`accept`), recusada (`reject`) ou encerrada (`terminate`) — veja [Ligações](#ligações) |
 | `send.paused` | Os envios foram pausados depois de falhas seguidas (`failures`, `until`, `lastError`) — ver [Limites de envio](#limites-de-envio) |
 
 `message.received` traz `sender`/`chat` como o WhatsApp manda — muitas vezes um LID (`…@lid`), que não é número de telefone — e também `senderPn` e, em conversa privada, `chatPn` com o JID do telefone quando ele é conhecido. `chatType` diz o tipo de conversa: `private`, `group`, `status` (Status do WhatsApp), `broadcast` ou `newsletter` (Canal) — filtre os que você não trata. Mensagens apagadas e editadas chegam com `type` `revoke` ou `edit` e o id da mensagem afetada em `target`; reações chegam com `type` `reaction`, o emoji em `text` (vazio quando a reação foi retirada) e a mensagem reagida em `target`. Uma mensagem que responde a outra traz `replyTo` com o `id` e o `participant` da mensagem respondida.
@@ -370,7 +390,12 @@ seja administrador do grupo, como no celular.
   `announce` (só administradores enviam mensagens) e/ou `locked` (só administradores editam
   os dados do grupo).
 - **Links de convite** — `GET …/invite` devolve o link; `POST …/invite/reset` revoga e
-  devolve um novo. `POST /instances/{id}/groups/join` com `link` entra num grupo.
+  devolve um novo. `POST /instances/{id}/groups/join` com `link` entra num grupo, e
+  `POST /instances/{id}/groups/invite-info` com `link` mostra o grupo (nome, descrição, tamanho)
+  sem entrar.
+- **Foto** — `PUT /instances/{id}/groups/{jid}/photo` com a imagem em `url` ou `base64` (JPEG
+  ou PNG, no mínimo 192×192). A API recorta um quadrado a partir do centro e reduz para 640×640,
+  como o WhatsApp mostra. `DELETE` remove a foto.
 
 `group.update` informa só os campos que mudaram: `name`, `description`, `announce`, `locked`,
 `join`, `leave`, `promote`, `demote`, `inviteReset` (o link em si nunca é enviado) e
@@ -381,6 +406,71 @@ seja administrador do grupo, como no celular.
 > WhatsApp. **Cada pessoa adicionada conta como uma mensagem** nos limites de envio (criar um
 > grupo com 20 pessoas conta 21), e um pedido maior que `SEND_MAX_PER_MINUTE` é recusado.
 > Prefira links de convite.
+
+## Comunidades e canais
+
+**Comunidades** reúnem grupos relacionados sob um nome, com um grupo de avisos em que só
+administradores publicam para todos os membros.
+
+- **Criar** — `POST /instances/{id}/communities` com `name` e, opcionalmente, `description`.
+  O WhatsApp cria o grupo de avisos junto.
+- **Grupos da comunidade** — `GET /instances/{id}/communities/{jid}/groups` lista;
+  `isAnnouncementGroup` marca o grupo de avisos (publique nele como em qualquer grupo).
+- **Vincular e desvincular** — `POST /instances/{id}/communities/{jid}/groups` com `action`
+  (`link` ou `unlink`) e até 20 `groups`. A resposta é grupo a grupo (`ok`, `error`).
+- **Grupo novo dentro da comunidade** — `POST /instances/{id}/groups` com `community`.
+
+Os grupos devolvidos pela API trazem `isCommunity`, `community` (a comunidade-mãe) e
+`isAnnouncementGroup`.
+
+**Canais** — `GET /instances/{id}/newsletters` lista os canais que este número segue ou
+administra, com `role` (`owner`, `admin`, `subscriber`), `subscribers`, `invite` e `picture`. Para
+publicar, envie texto ou mídia com o id do canal (`…@newsletter`) em `to` — só donos e
+administradores conseguem. Canais aceitam texto e mídia; resposta e cartão de contato são para
+conversas e grupos.
+
+## Conversas, contatos e ligações
+
+**Digitando** — `POST /instances/{id}/chats/presence` com `to` e `state`: `composing`
+("digitando…"), `recording` ("gravando áudio…") ou `paused` (parar). Com `durationMs` (até 30000)
+o estado some sozinho — mande logo antes da mensagem, como uma pessoa faria. O número só fica
+"online" enquanto o estado aparece, para o celular continuar recebendo notificações. Presença não é
+mensagem e não conta nos limites de envio.
+
+**Marcar como lida** — `POST /instances/{id}/chats/read` com `chat` manda o "visto" (azul) de toda
+mensagem recebida naquela conversa desde a última leitura. A API não guarda mensagens: ela lembra,
+em memória, só os ids das mensagens recebidas desde que o servidor subiu (até 100 por conversa), e
+esquece a conversa quando ela é respondida ou lida no celular. Para marcar mensagens específicas,
+mande `messageIds` (e, em grupo, o `participant` delas). A resposta diz quantas foram marcadas
+(`marked`).
+
+**Cartão de contato** — `POST /instances/{id}/messages/contact` com `to` e `contacts`, uma lista de
+1 a 10 `{name, phone, organization?, email?}`. O cartão leva o id de WhatsApp do número, então o
+celular mostra "Conversar" e "Adicionar contato". `replyTo` funciona como na mensagem de texto.
+
+```bash
+curl -X POST https://api.example.com/instances/meu-numero/messages/contact \
+  -H "Authorization: Bearer CHAVE_DA_INSTANCIA" -H "Content-Type: application/json" \
+  -d '{"to": "5511999999999", "contacts": [{"name": "Suporte", "phone": "5511988887777"}]}'
+```
+
+**Foto de perfil** — `GET /instances/{id}/contacts/{jid}/photo` para telefone, usuário, grupo ou
+canal responde `{url, id, type}`; acrescente `?preview=1` para a miniatura. `404` quer dizer que não
+há foto; `403`, que a privacidade da pessoa a esconde do seu número. O link expira em alguns dias:
+baixe o arquivo em vez de guardar o link. As respostas ficam em cache por uma hora.
+
+### Ligações
+
+A API não atende ligações, mas avisa delas. `call.update` traz `callId`, `status`, `from`, `caller`
+e `callerPn` (o telefone, quando o WhatsApp informa), `video` na oferta e `group` em ligação de
+grupo.
+
+- **Recusar uma ligação** — `POST /instances/{id}/calls/reject` com o `callId` e o `from` do evento.
+- **Recusar todas** — `PUT /instances/{id}/settings` com `{"rejectCalls": true,
+  "rejectCallMessage": "Não atendemos ligações por aqui — mande uma mensagem."}`. Cada ligação
+  privada é recusada assim que toca e a mensagem, se houver, vai para quem ligou pela fila e pelos
+  limites normais. O evento passa a ter `autoRejected: true`. Ligação de grupo nunca é recusada
+  automaticamente.
 
 ## Limites de envio
 
@@ -478,7 +568,8 @@ software e por cumprir os termos do WhatsApp e as leis de privacidade, como a LG
 - [x] **v0.2** — Mídia, áudio, reações, confirmações, fila de envio com limites
 - [x] **v0.3** — Grupos (criar, gerenciar participantes, links de convite)
 - [x] **v0.4** — Painel (inglês e português), instalador, limites diários e caixa de saída de webhooks
-- [ ] **v0.5** — Modo Cloud API (oficial) nos mesmos endpoints
+- [x] **v0.5** — Digitando, marcar como lida, ligações (eventos e recusa), cartão de contato, foto de perfil e de grupo, prévia de convite, comunidades e canais
+- [ ] **v0.6** — Modo Cloud API (oficial) nos mesmos endpoints
 - [ ] **v1.0** — Referência OpenAPI, imagem Docker, ajustes para produção
 
 Ideias e prioridades são discutidas nas [Issues](https://github.com/firezaprepo/firezap-api/issues).

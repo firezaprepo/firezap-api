@@ -26,16 +26,23 @@ const (
 
 // Group is the public view of a WhatsApp group.
 type Group struct {
-	JID          string        `json:"jid"`
-	Name         string        `json:"name"`
-	Description  string        `json:"description,omitempty"`
-	Owner        string        `json:"owner,omitempty"`
-	OwnerPn      string        `json:"ownerPn,omitempty"`
-	Announce     bool          `json:"announce"` // only admins can send messages
-	Locked       bool          `json:"locked"`   // only admins can edit the group info
-	CreatedAt    time.Time     `json:"createdAt,omitempty"`
-	Size         int           `json:"size"`
-	Participants []Participant `json:"participants,omitempty"`
+	JID         string    `json:"jid"`
+	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
+	Owner       string    `json:"owner,omitempty"`
+	OwnerPn     string    `json:"ownerPn,omitempty"`
+	Announce    bool      `json:"announce"` // only admins can send messages
+	Locked      bool      `json:"locked"`   // only admins can edit the group info
+	CreatedAt   time.Time `json:"createdAt,omitempty"`
+	Size        int       `json:"size"`
+	// IsCommunity is true for a community (the parent of linked groups).
+	IsCommunity bool `json:"isCommunity,omitempty"`
+	// Community is the community this group belongs to, if any.
+	Community string `json:"community,omitempty"`
+	// IsAnnouncementGroup marks a community's announcement group (the default subgroup,
+	// where only admins post to every member).
+	IsAnnouncementGroup bool          `json:"isAnnouncementGroup,omitempty"`
+	Participants        []Participant `json:"participants,omitempty"`
 }
 
 // Participant is a member of a group, or the result of changing one.
@@ -113,7 +120,8 @@ func toGroup(g *types.GroupInfo, withParticipants bool) Group {
 		JID: g.JID.String(), Name: g.Name, Description: g.Topic,
 		Owner: jidString(g.OwnerJID), OwnerPn: jidString(g.OwnerPN),
 		Announce: g.IsAnnounce, Locked: g.IsLocked, CreatedAt: g.GroupCreated.UTC(),
-		Size: len(g.Participants),
+		Size:        len(g.Participants),
+		IsCommunity: g.IsParent, Community: jidString(g.LinkedParentJID), IsAnnouncementGroup: g.IsDefaultSubGroup,
 	}
 	if g.ParticipantCount > out.Size {
 		out.Size = g.ParticipantCount
@@ -186,11 +194,19 @@ func (m *Manager) GroupInfo(ctx context.Context, id, group string) (Group, error
 	return toGroup(g, true), nil
 }
 
-// CreateGroup creates a group with this number as admin, with or without participants. Each
-// person added counts as one message in the sending limits.
-func (m *Manager) CreateGroup(ctx context.Context, id, name string, participants []string) (Group, error) {
+// CreateGroup creates a group with this number as admin, with or without participants, and
+// optionally inside a community this number administers. Each person added counts as one
+// message in the sending limits.
+func (m *Manager) CreateGroup(ctx context.Context, id, name string, participants []string, community string) (Group, error) {
 	if err := validGroupName(name); err != nil {
 		return Group{}, err
+	}
+	var parent types.JID
+	if community != "" {
+		var err error
+		if parent, err = ParseGroupJID(community); err != nil {
+			return Group{}, err
+		}
 	}
 	var people []types.JID // optional: create the group alone and share the invite link
 	if len(participants) > 0 {
@@ -205,7 +221,8 @@ func (m *Manager) CreateGroup(ctx context.Context, id, name string, participants
 	}
 	var g *types.GroupInfo
 	err = m.throttled(ctx, rt, 1+len(people), func() error {
-		g, err = cli.CreateGroup(ctx, whatsmeow.ReqCreateGroup{Name: strings.TrimSpace(name), Participants: people})
+		g, err = cli.CreateGroup(ctx, whatsmeow.ReqCreateGroup{Name: strings.TrimSpace(name), Participants: people,
+			GroupLinkedParent: types.GroupLinkedParent{LinkedParentJID: parent}})
 		return err
 	})
 	if err != nil {
@@ -315,6 +332,23 @@ func (m *Manager) InviteLink(ctx context.Context, id, group string, reset bool) 
 		return err
 	})
 	return link, err
+}
+
+// InviteInfo shows the group behind an invite link without joining it.
+func (m *Manager) InviteInfo(ctx context.Context, id, link string) (Group, error) {
+	code, err := inviteCode(link)
+	if err != nil {
+		return Group{}, err
+	}
+	_, cli, err := m.connected(id)
+	if err != nil {
+		return Group{}, err
+	}
+	g, err := cli.GetGroupInfoFromLink(ctx, code)
+	if err != nil {
+		return Group{}, err
+	}
+	return toGroup(g, false), nil
 }
 
 // JoinGroup joins a group with an invite link and returns the group id.

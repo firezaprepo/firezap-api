@@ -26,6 +26,15 @@ type Instance struct {
 	// LinkedAt is when the current number was linked (nil while none is). Sending limits
 	// that grow with the age of the link count from here.
 	LinkedAt *time.Time
+	Settings Settings
+}
+
+// Settings are the per-instance options changed with PUT /instances/{id}/settings.
+type Settings struct {
+	// RejectCalls declines every incoming voice or video call as soon as it rings.
+	RejectCalls bool `json:"rejectCalls"`
+	// RejectCallMessage, when set, is sent to the caller after a call is declined.
+	RejectCallMessage string `json:"rejectCallMessage"`
 }
 
 // Store reads and writes instance records.
@@ -52,6 +61,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS fz_instances_api_key_hash_idx ON fz_instances 
 ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS linked_at TIMESTAMPTZ;
 -- Instances linked before linked_at existed count from their creation.
 UPDATE fz_instances SET linked_at = created_at WHERE device_jid IS NOT NULL AND linked_at IS NULL;
+ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS reject_calls BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS reject_call_message TEXT NOT NULL DEFAULT '';
 ` + pacingSchema + outboxSchema
 
 // Migrate creates the tables this package needs. It is safe to run on every start.
@@ -60,11 +71,12 @@ func (s *Store) Migrate(ctx context.Context) error {
 	return err
 }
 
-const columns = `id, name, api_key_hash, COALESCE(device_jid, ''), webhook_url, webhook_secret, created_at, linked_at`
+const columns = `id, name, api_key_hash, COALESCE(device_jid, ''), webhook_url, webhook_secret, created_at, linked_at, reject_calls, reject_call_message`
 
 func scan(row interface{ Scan(...any) error }) (Instance, error) {
 	var in Instance
-	err := row.Scan(&in.ID, &in.Name, &in.APIKeyHash, &in.DeviceJID, &in.WebhookURL, &in.WebhookSecret, &in.CreatedAt, &in.LinkedAt)
+	err := row.Scan(&in.ID, &in.Name, &in.APIKeyHash, &in.DeviceJID, &in.WebhookURL, &in.WebhookSecret, &in.CreatedAt, &in.LinkedAt,
+		&in.Settings.RejectCalls, &in.Settings.RejectCallMessage)
 	if errors.Is(err, sql.ErrNoRows) {
 		return in, ErrNotFound
 	}
@@ -136,6 +148,12 @@ func (s *Store) SetDevice(ctx context.Context, id, jid string) error {
 // SetWebhook stores where the instance sends its events.
 func (s *Store) SetWebhook(ctx context.Context, id, url, secret string) error {
 	return s.exec(ctx, `UPDATE fz_instances SET webhook_url = $2, webhook_secret = $3 WHERE id = $1`, id, url, secret)
+}
+
+// SetSettings stores the per-instance options.
+func (s *Store) SetSettings(ctx context.Context, id string, st Settings) error {
+	return s.exec(ctx, `UPDATE fz_instances SET reject_calls = $2, reject_call_message = $3 WHERE id = $1`,
+		id, st.RejectCalls, st.RejectCallMessage)
 }
 
 // Delete removes the instance record.

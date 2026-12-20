@@ -27,7 +27,7 @@ import (
 )
 
 // Version is the API version reported by the root endpoint.
-const Version = "0.4.0-dev"
+const Version = "0.5.0-dev"
 
 const (
 	maxBody       = 1 << 20 // 1 MB
@@ -91,7 +91,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /instances/{id}/messages/reaction", s.inst(s.sendReaction))
 	mux.HandleFunc("POST /instances/{id}/messages/edit", s.inst(s.editMessage))
 	mux.HandleFunc("POST /instances/{id}/messages/delete", s.inst(s.deleteMessage))
+	mux.HandleFunc("POST /instances/{id}/messages/contact", s.inst(s.sendContact))
 	mux.HandleFunc("POST /instances/{id}/contacts/check", s.inst(s.checkNumbers))
+	mux.HandleFunc("GET /instances/{id}/contacts/{jid}/photo", s.inst(s.contactPhoto))
+	mux.HandleFunc("POST /instances/{id}/chats/presence", s.inst(s.chatPresence))
+	mux.HandleFunc("POST /instances/{id}/chats/read", s.inst(s.chatRead))
+	mux.HandleFunc("POST /instances/{id}/calls/reject", s.inst(s.rejectCall))
+	mux.HandleFunc("GET /instances/{id}/settings", s.inst(s.getSettings))
+	mux.HandleFunc("PUT /instances/{id}/settings", s.inst(s.putSettings))
 
 	mux.HandleFunc("GET /instances/{id}/groups", s.inst(s.listGroups))
 	mux.HandleFunc("POST /instances/{id}/groups", s.inst(s.createGroup))
@@ -102,6 +109,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /instances/{id}/groups/{jid}/invite", s.inst(s.groupInvite(false)))
 	mux.HandleFunc("POST /instances/{id}/groups/{jid}/invite/reset", s.inst(s.groupInvite(true)))
 	mux.HandleFunc("POST /instances/{id}/groups/{jid}/leave", s.inst(s.leaveGroup))
+	mux.HandleFunc("PUT /instances/{id}/groups/{jid}/photo", s.inst(s.groupPhoto(false)))
+	mux.HandleFunc("DELETE /instances/{id}/groups/{jid}/photo", s.inst(s.groupPhoto(true)))
+	mux.HandleFunc("POST /instances/{id}/groups/invite-info", s.inst(s.groupInviteInfo))
+	mux.HandleFunc("POST /instances/{id}/communities", s.inst(s.createCommunity))
+	mux.HandleFunc("GET /instances/{id}/communities/{jid}/groups", s.inst(s.communityGroups))
+	mux.HandleFunc("POST /instances/{id}/communities/{jid}/groups", s.inst(s.communityLink))
+	mux.HandleFunc("GET /instances/{id}/newsletters", s.inst(s.listNewsletters))
 	mux.HandleFunc("POST /instances/{id}/media/download", s.inst(s.downloadMedia))
 
 	return s.logRequests(mux)
@@ -452,8 +466,14 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, instance.ErrInvalidRecipient), errors.Is(err, instance.ErrInvalidMedia),
 		errors.Is(err, instance.ErrInvalidReaction), errors.Is(err, instance.ErrInvalidMessageRef),
-		errors.Is(err, instance.ErrInvalidGroup), errors.Is(err, instance.ErrOverLimit):
+		errors.Is(err, instance.ErrInvalidGroup), errors.Is(err, instance.ErrOverLimit),
+		errors.Is(err, instance.ErrInvalidPresence), errors.Is(err, instance.ErrInvalidCall),
+		errors.Is(err, instance.ErrInvalidContact):
 		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, instance.ErrNoPhoto):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, instance.ErrPhotoHidden):
+		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, instance.ErrMediaTooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, err.Error())
 	case errors.Is(err, instance.ErrNotOnWhatsApp):

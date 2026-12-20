@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"go.mau.fi/whatsmeow"
@@ -32,13 +33,14 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name         string   `json:"name"`
 		Participants []string `json:"participants"`
+		Community    string   `json:"community"` // optional: create the group inside this community
 	}
 	if !decode(w, r, &body) {
 		return
 	}
 	ctx, cancel := s.groupCtx(r)
 	defer cancel()
-	g, err := s.manager.CreateGroup(ctx, r.PathValue("id"), body.Name, body.Participants)
+	g, err := s.manager.CreateGroup(ctx, r.PathValue("id"), body.Name, body.Participants, strings.TrimSpace(body.Community))
 	if err != nil {
 		s.fail(w, err)
 		return

@@ -10,6 +10,7 @@ import (
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -305,6 +306,15 @@ func (m *Manager) SendMedia(ctx context.Context, id, to string, out OutgoingMedi
 	ci, err := quoteContext(cli, jid, out.Quote)
 	if err != nil {
 		return Sent{}, err
+	}
+	if jid.Server == types.NewsletterServer {
+		// Channels take unencrypted uploads, referenced by a handle (see newsletterMedia).
+		up, err := cli.UploadNewsletter(ctx, out.Data, mediaTypes[out.Kind])
+		if err != nil {
+			return Sent{}, fmt.Errorf("%w: media upload failed: %v", ErrSendFailed, err)
+		}
+		msgID, err := m.pacedNew(ctx, rt, cli, jid, newsletterMedia(out, up), whatsmeow.SendRequestExtra{MediaHandle: up.Handle})
+		return Sent{ID: msgID, To: jid.String()}, err
 	}
 	up, err := cli.Upload(ctx, out.Data, mediaTypes[out.Kind])
 	if err != nil {

@@ -143,6 +143,7 @@ function card(i) {
       i.status !== "connected" ? el("button", { class: "primary", onclick: () => connectDialog(i) }, t("connect")) : null,
       i.status === "connected" ? el("button", { onclick: () => testDialog(i) }, t("sendTest")) : null,
       el("button", { onclick: () => webhookDialog(i) }, t("setWebhook")),
+      el("button", { onclick: () => callsDialog(i) }, t("calls")),
       linked ? el("button", { onclick: () => unlink(i) }, t("unlink")) : null,
       el("button", { class: "danger", onclick: () => removeDialog(i) }, t("remove"))));
 }
@@ -338,9 +339,27 @@ function webhookDialog(i) {
   }));
 }
 
+// Automatic rejection of incoming calls, with an optional message to the caller.
+function callsDialog(i) {
+  const s = i.settings || { rejectCalls: false, rejectCallMessage: "" };
+  const reject = el("input", { id: "f-reject", type: "checkbox" });
+  reject.checked = !!s.rejectCalls;
+  const message = el("textarea", { id: "f-reject-msg", rows: "3", maxlength: "1000" });
+  message.value = s.rejectCallMessage || "";
+  openDialog(t("callsTitle", { id: i.id }), form([
+    el("div", { class: "check" }, reject, el("label", { for: "f-reject" }, t("rejectCalls"))),
+    field("f-reject-msg", t("rejectCallMessage"), message, t("rejectCallMessageHelp")),
+  ], t("save"), async () => {
+    await api("PUT", inst(i.id) + "/settings", { rejectCalls: reject.checked, rejectCallMessage: message.value.trim() });
+    await refresh();
+    closeDialog();
+    toast(t("saved"));
+  }));
+}
+
 // Shows a phone number the way people read it: +55 (85) 99154-0577. Accepts digits or a JID.
 function formatPhone(value) {
-  const d = String(value || "").split("@")[0].replace(/D/g, "");
+  const d = String(value || "").split("@")[0].replace(/\D/g, "");
   if (d.startsWith("55") && (d.length === 12 || d.length === 13)) {
     const area = d.slice(2, 4), rest = d.slice(4);
     return "+55 (" + area + ") " + rest.slice(0, rest.length - 4) + "-" + rest.slice(-4);

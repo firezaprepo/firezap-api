@@ -57,6 +57,7 @@ type Info struct {
 	WebhookURL string    `json:"webhookUrl,omitempty"`
 	CreatedAt  time.Time `json:"createdAt"`
 	Sending    SendStats `json:"sending"`
+	Settings   Settings  `json:"settings"`
 	// Webhook is how many events wait for delivery and how many gave up (filled by the HTTP
 	// layer from the outbox).
 	Webhook *webhook.Counts `json:"webhook,omitempty"`
@@ -92,6 +93,10 @@ type runtime struct {
 	// What WhatsApp answered about phone numbers (see recipient.go).
 	dirMu sync.Mutex
 	dir   directory
+
+	presence presenceTimer // pending "stop typing" per chat (presence.go)
+	unread   unreadBook    // received messages not marked as read yet (presence.go)
+	photos   photoBook     // profile photo lookups (photo.go)
 }
 
 // Manager owns every instance.
@@ -235,7 +240,7 @@ func (rt *runtime) linkedAt() *time.Time { return rt.linked }
 func (rt *runtime) info() Info {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	in := Info{ID: rt.rec.ID, Name: rt.rec.Name, Status: rt.status, WebhookURL: rt.rec.WebhookURL, CreatedAt: rt.rec.CreatedAt}
+	in := Info{ID: rt.rec.ID, Name: rt.rec.Name, Status: rt.status, WebhookURL: rt.rec.WebhookURL, CreatedAt: rt.rec.CreatedAt, Settings: rt.rec.Settings}
 	if rt.client != nil && rt.client.Store.ID != nil {
 		in.Phone = rt.client.Store.ID.User
 	}
@@ -483,15 +488,15 @@ func (m *Manager) paced(ctx context.Context, rt *runtime, cli *whatsmeow.Client,
 // pacedNew is paced for a new message (text or media), which may open a chat with someone the
 // number never talked to: that counts against SEND_NEW_CHAT_SCHEDULE. Reactions, edits and
 // deletions use paced: they always refer to an existing conversation.
-func (m *Manager) pacedNew(ctx context.Context, rt *runtime, cli *whatsmeow.Client, jid types.JID, msg *waE2E.Message) (string, error) {
-	return m.send(ctx, rt, cli, jid, msg, true)
+func (m *Manager) pacedNew(ctx context.Context, rt *runtime, cli *whatsmeow.Client, jid types.JID, msg *waE2E.Message, extra ...whatsmeow.SendRequestExtra) (string, error) {
+	return m.send(ctx, rt, cli, jid, msg, true, extra...)
 }
 
-func (m *Manager) send(ctx context.Context, rt *runtime, cli *whatsmeow.Client, jid types.JID, msg *waE2E.Message, opener bool) (string, error) {
+func (m *Manager) send(ctx context.Context, rt *runtime, cli *whatsmeow.Client, jid types.JID, msg *waE2E.Message, opener bool, extra ...whatsmeow.SendRequestExtra) (string, error) {
 	newChat := opener && m.isNewChat(ctx, rt, cli, jid)
 	var id string
 	err := m.gate(ctx, rt, 1, newChat, func() error {
-		resp, err := cli.SendMessage(ctx, jid, msg)
+		resp, err := cli.SendMessage(ctx, jid, msg, extra...)
 		if err != nil {
 			return fmt.Errorf("%w: %v", ErrSendFailed, err)
 		}
@@ -624,6 +629,8 @@ func lidsOf(cli *whatsmeow.Client) lidLookup {
 
 func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 	switch e := evt.(type) {
+	case *events.CallOffer, *events.CallOfferNotice, *events.CallAccept, *events.CallReject, *events.CallTerminate:
+		m.handleCall(rt, evt)
 	case *events.PairSuccess:
 		if err := m.store.SetDevice(context.Background(), rt.rec.ID, e.ID.String()); err != nil {
 			m.log.Error("pair: could not save the linked device", "instance", rt.rec.ID, "error", err)
@@ -694,6 +701,18 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		if q := quotedOf(e.Message); q != nil {
 			data["replyTo"] = q // this message answers an earlier one
 		}
+		// Remember what was received, so POST /chats/read can mark the chat; a message sent
+		// from this number means the chat was answered, and the phone marked it read.
+		if e.Info.IsFromMe {
+			rt.unread.forget(e.Info.Chat.String())
+			if ChatType(e.Info.Chat) == "private" {
+				for _, f := range chatForms(ctx, cli, e.Info.Chat) {
+					rt.unread.forget(f) // the same person may be recorded by phone number or LID
+				}
+			}
+		} else if t := ChatType(e.Info.Chat); (t == "private" || t == "group") && d.Kind != "reaction" {
+			rt.unread.add(e.Info.Chat.String(), unreadMsg{id: e.Info.ID, sender: e.Info.Sender.ToNonAD(), at: e.Info.Timestamp})
+		}
 		m.emit(rt, "message.received", data)
 	case *events.HistorySync:
 		// Right after linking, the phone sends its chat history: those conversations already
@@ -738,6 +757,9 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		}
 		m.emit(rt, "group.update", c.data())
 	case *events.Receipt:
+		if e.IsFromMe && (e.Type == types.ReceiptTypeRead || e.Type == types.ReceiptTypeReadSelf) {
+			rt.unread.forget(e.Chat.String()) // read on the phone or another device
+		}
 		var status string
 		switch e.Type {
 		case types.ReceiptTypeDelivered:
