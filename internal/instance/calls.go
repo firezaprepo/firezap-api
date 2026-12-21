@@ -112,7 +112,10 @@ func (m *Manager) handleCall(rt *runtime, evt any) {
 	case *events.CallOffer:
 		d := callData(ctx, lids, e.BasicCallMeta, "offer")
 		d["video"] = isVideoOffer(e.Data)
-		if settings.RejectCalls && cli != nil && e.GroupJID.IsEmpty() {
+		reject := settings.RejectCalls && cli != nil && e.GroupJID.IsEmpty()
+		m.log.Info("calls: incoming call", "instance", rt.rec.ID, "callId", e.CallID,
+			"rejectCalls", settings.RejectCalls, "group", !e.GroupJID.IsEmpty(), "autoReject", reject)
+		if reject {
 			d["autoRejected"] = true
 			go m.autoReject(rt, e.BasicCallMeta, settings.RejectCallMessage, d["callerPn"])
 		}
@@ -150,6 +153,7 @@ func (m *Manager) autoReject(rt *runtime, meta types.BasicCallMeta, message stri
 		m.log.Warn("calls: automatic rejection failed", "instance", rt.rec.ID, "error", err)
 		return
 	}
+	m.log.Info("calls: rejected automatically", "instance", rt.rec.ID, "callId", meta.CallID)
 	if message == "" {
 		return
 	}
