@@ -272,3 +272,26 @@ func (n notifySent) RememberSent(ctx context.Context, id, messageID, chat string
 	defer close(n.done)
 	return n.fakeSent.RememberSent(ctx, id, messageID, chat)
 }
+
+func TestSharedContactsAndLocation(t *testing.T) {
+	one := &waE2E.Message{ContactMessage: &waE2E.ContactMessage{DisplayName: proto.String("Ana"), Vcard: proto.String("BEGIN:VCARD\nTEL;waid=5511987654321:+55 11 98765-4321\nEND:VCARD")}}
+	d := Describe(one)
+	if d.Kind != "contact" || len(d.Contacts) != 1 || d.Contacts[0].Name != "Ana" || d.Contacts[0].VCard == "" {
+		t.Fatalf("one card: %+v", d)
+	}
+	many := &waE2E.Message{ContactsArrayMessage: &waE2E.ContactsArrayMessage{DisplayName: proto.String("2 contacts"), Contacts: []*waE2E.ContactMessage{
+		{DisplayName: proto.String("Ana"), Vcard: proto.String("BEGIN:VCARD\nEND:VCARD")},
+		{DisplayName: proto.String("Bia"), Vcard: proto.String("BEGIN:VCARD\nEND:VCARD")},
+	}}}
+	if d := Describe(many); d.Kind != "contacts" || !d.Deliver || len(d.Contacts) != 2 || d.Contacts[1].Name != "Bia" {
+		t.Fatalf("several cards: %+v", d)
+	}
+	loc := &waE2E.Message{LocationMessage: &waE2E.LocationMessage{DegreesLatitude: proto.Float64(-3.73), DegreesLongitude: proto.Float64(-38.52),
+		Name: proto.String("Praia de Iracema"), Address: proto.String("Fortaleza")}}
+	if d := Describe(loc); d.Kind != "location" || d.Location == nil || d.Location.Latitude != -3.73 || d.Location.Address != "Fortaleza" {
+		t.Fatalf("location: %+v", d)
+	}
+	if d := Describe(&waE2E.Message{Conversation: proto.String("hi")}); d.Contacts != nil || d.Location != nil {
+		t.Fatalf("text has no cards: %+v", d)
+	}
+}

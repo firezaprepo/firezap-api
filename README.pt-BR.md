@@ -290,7 +290,7 @@ Cada instância pode enviar os eventos para um endereço da sua escolha:
 | `call.update` | Uma ligação tocou (`offer`), foi atendida (`accept`), recusada (`reject`) ou encerrada (`terminate`) — veja [Ligações](#ligações) |
 | `send.paused` | Os envios foram pausados depois de falhas seguidas (`failures`, `until`, `lastError`) — ver [Limites de envio](#limites-de-envio) |
 
-`message.received` traz `sender`/`chat` como o WhatsApp manda — muitas vezes um LID (`…@lid`), que não é número de telefone — e também `senderPn` e, em conversa privada, `chatPn` com o JID do telefone quando ele é conhecido. `chatType` diz o tipo de conversa: `private`, `group`, `status` (Status do WhatsApp), `broadcast` ou `newsletter` (Canal) — filtre os que você não trata. Mensagens apagadas e editadas chegam com `type` `revoke` ou `edit` e o id da mensagem afetada em `target`; reações chegam com `type` `reaction`, o emoji em `text` (vazio quando a reação foi retirada) e a mensagem reagida em `target`. Uma mensagem que responde a outra traz `replyTo` com o `id` e o `participant` da mensagem respondida.
+`message.received` traz `sender`/`chat` como o WhatsApp manda — muitas vezes um LID (`…@lid`), que não é número de telefone — e também `senderPn` e, em conversa privada, `chatPn` com o JID do telefone quando ele é conhecido. `chatType` diz o tipo de conversa: `private`, `group`, `status` (Status do WhatsApp), `broadcast` ou `newsletter` (Canal) — filtre os que você não trata. Mensagens apagadas e editadas chegam com `type` `revoke` ou `edit` e o id da mensagem afetada em `target`; reações chegam com `type` `reaction`, o emoji em `text` (vazio quando a reação foi retirada) e a mensagem reagida em `target`. Uma mensagem que responde a outra traz `replyTo` com o `id` e o `participant` da mensagem respondida. Cartões de contato chegam com `type` `contact` (um) ou `contacts` (vários) e uma lista `contacts` de `{name, vcard}` — os telefones estão nas linhas `TEL` do vCard; localização chega com `type` `location` e `location` (`latitude`, `longitude`, `name`, `address`, `url`).
 
 `message.status` traz os `ids` das mensagens, o `chat` e o `status`. Em grupo cada participante manda a sua própria confirmação, identificada por `participant` e `participantPn`; em conversa privada, `chatPn` traz o telefone quando ele é conhecido.
 
@@ -592,6 +592,7 @@ software e por cumprir os termos do WhatsApp e as leis de privacidade, como a LG
 - [x] **v0.4** — Painel (inglês e português), instalador, limites diários e caixa de saída de webhooks
 - [x] **v0.5** — Digitando, marcar como lida, ligações (eventos e recusa), cartão de contato, foto de perfil e de grupo, prévia de convite, comunidades e canais
 - [x] **v0.5.1** — Menções (todos ou uma lista), figurinhas, editar/apagar/reagir só pelo id da mensagem, recusar ligação pelo id
+- [x] **v0.5.2** — Cartão de contato recebido traz o vCard (e lista de contatos passa a ser entregue), localização traz coordenadas e endereço
 - [ ] **v0.6** — Modo Cloud API (oficial) nos mesmos endpoints
 - [ ] **v1.0** — Referência OpenAPI, imagem Docker, ajustes para produção
 

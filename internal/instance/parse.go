@@ -39,7 +39,7 @@ func ParseRecipient(to string) (types.JID, error) {
 }
 
 // MessageContent returns a simple kind ("text", "image", "video", "audio", "document",
-// "sticker", "reaction", "location", "contact" or "other") and the text or caption of a message.
+// "sticker", "reaction", "location", "contact", "contacts" or "other") and the text or caption of a message.
 func MessageContent(m *waE2E.Message) (kind, text string) {
 	switch {
 	case m == nil:
@@ -64,6 +64,8 @@ func MessageContent(m *waE2E.Message) (kind, text string) {
 		return "location", m.GetLocationMessage().GetName()
 	case m.GetContactMessage() != nil:
 		return "contact", m.GetContactMessage().GetDisplayName()
+	case m.GetContactsArrayMessage() != nil:
+		return "contacts", m.GetContactsArrayMessage().GetDisplayName()
 	default:
 		return "other", ""
 	}

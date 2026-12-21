@@ -287,7 +287,7 @@ Each instance can send events to a URL of your choice:
 | `call.update` | A call rang (`offer`), was answered (`accept`), rejected (`reject`) or ended (`terminate`) — see [Calls](#calls) |
 | `send.paused` | Sending was paused after failed sends in a row (`failures`, `until`, `lastError`) — see [Sending limits](#sending-limits) |
 
-`message.received` carries `sender`/`chat` as WhatsApp sends them — often a LID (`…@lid`), which is not a phone number — plus `senderPn` and, in private chats, `chatPn` with the phone-number JID when it is known. `chatType` says what kind of chat it is: `private`, `group`, `status` (WhatsApp Status), `broadcast` or `newsletter` (a Channel) — filter out the ones you do not handle. Deleted and edited messages arrive with `type` `revoke` or `edit` and the affected message id in `target`; reactions arrive with `type` `reaction`, the emoji in `text` (empty when the reaction was removed) and the message reacted to in `target`. A message that answers an earlier one carries `replyTo` with that message's `id` and `participant`.
+`message.received` carries `sender`/`chat` as WhatsApp sends them — often a LID (`…@lid`), which is not a phone number — plus `senderPn` and, in private chats, `chatPn` with the phone-number JID when it is known. `chatType` says what kind of chat it is: `private`, `group`, `status` (WhatsApp Status), `broadcast` or `newsletter` (a Channel) — filter out the ones you do not handle. Deleted and edited messages arrive with `type` `revoke` or `edit` and the affected message id in `target`; reactions arrive with `type` `reaction`, the emoji in `text` (empty when the reaction was removed) and the message reacted to in `target`. A message that answers an earlier one carries `replyTo` with that message's `id` and `participant`. Contact cards arrive with `type` `contact` (one) or `contacts` (several) and a `contacts` list of `{name, vcard}` — the phone numbers are in the vCard's `TEL` lines; a location arrives with `type` `location` and `location` (`latitude`, `longitude`, `name`, `address`, `url`).
 
 `message.status` carries the message `ids`, the `chat` and the `status`. In a group every participant sends their own receipt, identified by `participant` and `participantPn`; in a private chat, `chatPn` has the phone number when it is known.
 
@@ -583,6 +583,7 @@ and the GDPR (EU).
 - [x] **v0.4** — Dashboard (English and Portuguese), installer, daily limits and webhook outbox
 - [x] **v0.5** — Typing indicator, mark as read, calls (events and rejection), contact cards, profile and group photos, invite preview, communities and channels
 - [x] **v0.5.1** — Mentions (everyone or a list), stickers, edit/delete/react by message id alone, reject a call by its id
+- [x] **v0.5.2** — Received contact cards carry the vCard (and lists of contacts are delivered), locations carry coordinates and address
 - [ ] **v0.6** — Cloud API (official) mode behind the same endpoints
 - [ ] **v1.0** — OpenAPI reference, Docker image, production hardening
 

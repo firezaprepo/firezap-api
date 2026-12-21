@@ -688,6 +688,12 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		if d.Media != nil {
 			data["media"] = d.Media // download with POST /instances/{id}/media/download
 		}
+		if len(d.Contacts) > 0 {
+			data["contacts"] = d.Contacts
+		}
+		if d.Location != nil {
+			data["location"] = d.Location
+		}
 		if ChatType(e.Info.Chat) == "private" {
 			// In a private chat the chat is the other person: the sender when they wrote to us,
 			// the recipient when the message was sent from this number.

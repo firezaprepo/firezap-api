@@ -15,6 +15,45 @@ type Description struct {
 	Target  string // for "revoke", "edit" and "reaction": the id of the message it refers to
 	Deliver bool   // false for protocol-only messages, which carry nothing a person sees
 	Media   *Media // the attachment of image, video, audio, document and sticker messages
+	// Contacts are the cards of "contact" (one) and "contacts" (several) messages.
+	Contacts []SharedContact
+	Location *SharedLocation // "location" messages
+}
+
+// SharedContact is a contact card someone sent: its name and the vCard, which carries the
+// phone numbers (TEL lines, with waid= for WhatsApp accounts).
+type SharedContact struct {
+	Name  string `json:"name"`
+	VCard string `json:"vcard"`
+}
+
+// SharedLocation is a location someone sent.
+type SharedLocation struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Name      string  `json:"name,omitempty"`
+	Address   string  `json:"address,omitempty"`
+	URL       string  `json:"url,omitempty"`
+}
+
+// sharedOf returns the contact cards and the location a message carries.
+func sharedOf(m *waE2E.Message) ([]SharedContact, *SharedLocation) {
+	switch {
+	case m.GetContactMessage() != nil:
+		c := m.GetContactMessage()
+		return []SharedContact{{Name: c.GetDisplayName(), VCard: c.GetVcard()}}, nil
+	case m.GetContactsArrayMessage() != nil:
+		var out []SharedContact
+		for _, c := range m.GetContactsArrayMessage().GetContacts() {
+			out = append(out, SharedContact{Name: c.GetDisplayName(), VCard: c.GetVcard()})
+		}
+		return out, nil
+	case m.GetLocationMessage() != nil:
+		l := m.GetLocationMessage()
+		return nil, &SharedLocation{Latitude: l.GetDegreesLatitude(), Longitude: l.GetDegreesLongitude(),
+			Name: l.GetName(), Address: l.GetAddress(), URL: l.GetURL()}
+	}
+	return nil, nil
 }
 
 // Describe classifies a received message.
@@ -47,7 +86,8 @@ func Describe(m *waE2E.Message) Description {
 	if kind == "other" && isPlumbingOnly(m) {
 		return Description{Kind: "other"}
 	}
-	return Description{Kind: kind, Text: text, Deliver: true, Media: MediaOf(m)}
+	contacts, location := sharedOf(m)
+	return Description{Kind: kind, Text: text, Deliver: true, Media: MediaOf(m), Contacts: contacts, Location: location}
 }
 
 // isPlumbingOnly reports whether a message has nothing but encryption or context metadata:
