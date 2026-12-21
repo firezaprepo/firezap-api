@@ -416,7 +416,7 @@ post to every member.
 Groups returned by the API carry `isCommunity`, `community` (the parent) and `isAnnouncementGroup`.
 
 **Channels** — `GET /instances/{id}/newsletters` lists the channels this number follows or owns,
-with `role` (`owner`, `admin`, `subscriber`), `subscribers`, `invite` and `picture`. To post, send a
+with `role` (`owner`, `admin`, `subscriber`), `invite`, `picture` and — for owners and admins only, as WhatsApp tells it — `subscribers`. To post, send a
 text or media message with the channel id (`…@newsletter`) in `to` — only owners and admins can.
 Channels take text and media; replies and contact cards are for chats and groups.
 

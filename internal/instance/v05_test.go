@@ -232,8 +232,13 @@ func TestToNewsletter(t *testing.T) {
 	n.ViewerMeta = &types.NewsletterViewerMetadata{Role: types.NewsletterRoleOwner}
 	got := toNewsletter(n)
 	if got.JID != "120363000000000001@newsletter" || got.Name != "Ofertas" || got.Role != "owner" ||
-		got.Subscribers != 42 || !got.Verified || got.Invite != "https://whatsapp.com/channel/0029Va" {
+		got.Subscribers == nil || *got.Subscribers != 42 || !got.Verified || got.Invite != "https://whatsapp.com/channel/0029Va" {
 		t.Fatalf("unexpected: %+v", got)
+	}
+	n.ViewerMeta.Role = types.NewsletterRoleSubscriber
+	n.ThreadMeta.SubscriberCount = 0
+	if got := toNewsletter(n); got.Subscribers != nil {
+		t.Fatalf("followers are not told the count, got %d", *got.Subscribers)
 	}
 }
 

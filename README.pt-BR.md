@@ -424,7 +424,7 @@ Os grupos devolvidos pela API trazem `isCommunity`, `community` (a comunidade-m�
 `isAnnouncementGroup`.
 
 **Canais** — `GET /instances/{id}/newsletters` lista os canais que este número segue ou
-administra, com `role` (`owner`, `admin`, `subscriber`), `subscribers`, `invite` e `picture`. Para
+administra, com `role` (`owner`, `admin`, `subscriber`), `invite`, `picture` e — só para donos e administradores, como o WhatsApp informa — `subscribers`. Para
 publicar, envie texto ou mídia com o id do canal (`…@newsletter`) em `to` — só donos e
 administradores conseguem. Canais aceitam texto e mídia; resposta e cartão de contato são para
 conversas e grupos.

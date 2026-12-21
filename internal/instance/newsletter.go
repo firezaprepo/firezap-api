@@ -16,8 +16,9 @@ type Newsletter struct {
 	Description string `json:"description,omitempty"`
 	// Role is this number's role: owner, admin, subscriber or guest. Only owners and admins
 	// can post.
-	Role        string    `json:"role,omitempty"`
-	Subscribers int       `json:"subscribers"`
+	Role string `json:"role,omitempty"`
+	// Subscribers is only told to owners and admins: absent for followers.
+	Subscribers *int      `json:"subscribers,omitempty"`
 	Verified    bool      `json:"verified"`
 	Invite      string    `json:"invite,omitempty"` // https://whatsapp.com/channel/<code>
 	Picture     string    `json:"picture,omitempty"`
@@ -28,7 +29,7 @@ func toNewsletter(n *types.NewsletterMetadata) Newsletter {
 	t := n.ThreadMeta
 	out := Newsletter{
 		JID: n.ID.String(), Name: t.Name.Text, Description: t.Description.Text,
-		Subscribers: t.SubscriberCount, Verified: t.VerificationState == types.NewsletterVerificationStateVerified,
+		Verified:  t.VerificationState == types.NewsletterVerificationStateVerified,
 		CreatedAt: t.CreationTime.Time.UTC(),
 	}
 	if t.InviteCode != "" {
@@ -36,6 +37,10 @@ func toNewsletter(n *types.NewsletterMetadata) Newsletter {
 	}
 	if n.ViewerMeta != nil {
 		out.Role = string(n.ViewerMeta.Role)
+	}
+	if out.Role == string(types.NewsletterRoleOwner) || out.Role == string(types.NewsletterRoleAdmin) {
+		count := t.SubscriberCount
+		out.Subscribers = &count
 	}
 	if t.Picture != nil && t.Picture.URL != "" {
 		out.Picture = t.Picture.URL
