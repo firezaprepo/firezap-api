@@ -27,7 +27,7 @@ import (
 )
 
 // Version is the API version reported by the root endpoint.
-const Version = "0.5.2-dev"
+const Version = "0.6.0-dev"
 
 const (
 	maxBody       = 1 << 20 // 1 MB
@@ -76,6 +76,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /instances", s.admin(s.createInstance))
 	mux.HandleFunc("GET /instances", s.admin(s.listInstances))
 	mux.HandleFunc("DELETE /instances/{id}", s.admin(s.deleteInstance))
+	mux.HandleFunc("POST /instances/{id}/key", s.admin(s.rotateKey))
 
 	mux.HandleFunc("GET /instances/{id}", s.inst(s.getInstance))
 	mux.HandleFunc("POST /instances/{id}/connect", s.inst(s.connect))
@@ -220,6 +221,19 @@ func (s *Server) webhookCounts(ctx context.Context) map[string]webhook.Counts {
 		return map[string]webhook.Counts{}
 	}
 	return counts
+}
+
+// rotateKey replaces the instance's API key (admin only). The new key is shown only once.
+func (s *Server) rotateKey(w http.ResponseWriter, r *http.Request) {
+	key, err := s.manager.RotateKey(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"apiKey": key,
+		"note":   "Save the apiKey now: it is shown only once. The previous key no longer works.",
+	})
 }
 
 func (s *Server) getInstance(w http.ResponseWriter, r *http.Request) {

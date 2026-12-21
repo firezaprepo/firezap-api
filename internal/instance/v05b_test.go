@@ -108,23 +108,23 @@ func TestMentionList(t *testing.T) {
 	lid := func(u string) types.JID { return types.NewJID(u, types.HiddenUserServer) }
 	// A LID group: members are addressed by LID and their phone number is known.
 	info := &types.GroupInfo{Participants: []types.GroupParticipant{
-		{JID: lid("100"), LID: lid("100"), PhoneNumber: pn("558591540577")}, // 8-digit account (DDD 85)
+		{JID: lid("100"), LID: lid("100"), PhoneNumber: pn("558598765432")}, // 8-digit account (DDD 85)
 		{JID: lid("200"), LID: lid("200"), PhoneNumber: pn("5511987654321")},
-		{JID: lid("900"), LID: lid("900"), PhoneNumber: pn("558001280000")}, // this number
+		{JID: lid("900"), LID: lid("900"), PhoneNumber: pn("5511987650000")}, // this number
 	}}
-	own := []types.JID{pn("558001280000"), lid("900")}
+	own := []types.JID{pn("5511987650000"), lid("900")}
 
 	all, err := mentionList(info, own, Mentions{All: true})
 	if err != nil || len(all) != 2 || all[0] != "100@lid" || all[1] != "200@lid" {
 		t.Fatalf("all: %v %v", all, err)
 	}
 	// Numbers are matched with or without the ninth digit, and by LID; duplicates collapse.
-	got, err := mentionList(info, own, Mentions{Numbers: []string{"5585991540577", "200@lid", "+55 11 98765-4321"}})
+	got, err := mentionList(info, own, Mentions{Numbers: []string{"5585998765432", "200@lid", "+55 11 98765-4321"}})
 	if err != nil || len(got) != 2 || got[0] != "100@lid" || got[1] != "200@lid" {
 		t.Fatalf("numbers: %v %v", got, err)
 	}
 	// "all" plus numbers does not repeat anyone.
-	if both, _ := mentionList(info, own, Mentions{All: true, Numbers: []string{"558591540577"}}); len(both) != 2 {
+	if both, _ := mentionList(info, own, Mentions{All: true, Numbers: []string{"558598765432"}}); len(both) != 2 {
 		t.Fatalf("all + numbers: %v", both)
 	}
 	for name, x := range map[string]Mentions{

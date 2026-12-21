@@ -13,7 +13,12 @@
 <body>
 <header class="top">
   <div class="brand"><img src="favicon.svg" alt="" width="26" height="26"><span>FireZAP API</span><small id="version"></small></div>
+  <nav id="nav" class="nav" hidden>
+    <a href="#/instances" id="nav-instances" data-i18n="instances"></a>
+    <a href="#/admin" id="nav-admin" data-i18n="admin"></a>
+  </nav>
   <div class="top-actions">
+    <span id="server-state" class="server-state" hidden></span>
     <select id="lang" aria-label="Language">
       <option value="en">English</option>
       <option value="pt-BR">Português (Brasil)</option>
@@ -36,16 +41,78 @@
     <p class="muted small" data-i18n="keyStorage"></p>
   </section>
 
-  <!-- Instances -->
-  <section id="app" hidden>
+  <!-- Instances: list -->
+  <section id="view-instances" hidden>
     <div class="row between">
       <h1 data-i18n="instances"></h1>
-      <button id="new-instance" class="primary" data-i18n="newInstance"></button>
+      <div class="row">
+        <button id="refresh" class="icon" data-i18n-title="refresh" aria-label="Refresh">⟳</button>
+        <button id="new-instance" class="primary" data-i18n="newInstance"></button>
+      </div>
     </div>
-    <p id="empty" class="card muted" hidden data-i18n="noInstances"></p>
-    <div id="list" class="grid"></div>
+
+    <div class="stats">
+      <div class="stat">
+        <div><strong id="st-connected">0</strong> <span id="st-connected-of" class="muted"></span></div>
+        <progress id="st-connected-bar" max="1" value="0"></progress>
+      </div>
+      <div class="stat">
+        <div><strong id="st-sent">0</strong> <span class="muted" data-i18n="statSentToday"></span></div>
+        <div id="st-sent-hint" class="muted small"></div>
+      </div>
+      <div class="stat">
+        <div><strong id="st-webhook">0</strong> <span class="muted" data-i18n="statWebhook"></span></div>
+        <div id="st-webhook-hint" class="muted small"></div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <input id="search" type="search" autocomplete="off" spellcheck="false" data-i18n-ph="searchPlaceholder">
+      <select id="filter" aria-label="Filter">
+        <option value="all" data-i18n="filterAll"></option>
+        <option value="connected" data-i18n="filterConnected"></option>
+        <option value="waiting" data-i18n="filterWaiting"></option>
+        <option value="off" data-i18n="filterOff"></option>
+        <option value="webhook" data-i18n="filterWebhook"></option>
+      </select>
+      <button id="select-mode" data-i18n="select"></button>
+      <button id="privacy" data-i18n-title="privacyHelp"></button>
+    </div>
+
+    <div id="bulk" class="bulk" hidden>
+      <span id="bulk-count"></span>
+      <button id="bulk-all" class="link" data-i18n="selectAll"></button>
+      <span class="spacer"></span>
+      <button id="bulk-unlink" data-i18n="unlink"></button>
+      <button id="bulk-delete" class="danger" data-i18n="remove"></button>
+      <button id="bulk-cancel" class="ghost" data-i18n="cancel"></button>
+    </div>
+
+    <div class="table-wrap">
+      <table id="table">
+        <thead>
+          <tr>
+            <th class="col-check"></th>
+            <th><button class="sort" data-sort="name" data-i18n="colInstance"></button></th>
+            <th><button class="sort" data-sort="status" data-i18n="colStatus"></button></th>
+            <th data-i18n="colNumber"></th>
+            <th class="hide-sm" data-i18n="colToday"></th>
+            <th class="hide-sm" data-i18n="colWebhook"></th>
+            <th class="col-go"></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" class="muted pad" hidden></p>
+    </div>
     <p class="muted small"><span data-i18n="autoRefresh"></span> · <a href="https://github.com/firezaprepo/firezap-api" rel="noopener noreferrer" target="_blank" data-i18n="docs"></a></p>
   </section>
+
+  <!-- Instances: one instance -->
+  <section id="view-detail" hidden></section>
+
+  <!-- Administration -->
+  <section id="view-admin" hidden></section>
 </main>
 
 <!-- One dialog, filled by app.js for each action -->

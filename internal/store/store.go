@@ -145,6 +145,11 @@ func (s *Store) SetDevice(ctx context.Context, id, jid string) error {
 	return s.exec(ctx, `UPDATE fz_instances SET device_jid = $2, linked_at = now() WHERE id = $1`, id, jid)
 }
 
+// SetAPIKeyHash replaces the hash of the instance's API key (the old key stops working).
+func (s *Store) SetAPIKeyHash(ctx context.Context, id, hash string) error {
+	return s.exec(ctx, `UPDATE fz_instances SET api_key_hash = $2 WHERE id = $1`, id, hash)
+}
+
 // SetWebhook stores where the instance sends its events.
 func (s *Store) SetWebhook(ctx context.Context, id, url, secret string) error {
 	return s.exec(ctx, `UPDATE fz_instances SET webhook_url = $2, webhook_secret = $3 WHERE id = $1`, id, url, secret)

@@ -58,8 +58,8 @@ func (d *directory) put(digits string, jid types.JID, now time.Time) {
 
 // phoneVariants returns the forms in which a number may exist on WhatsApp. Brazilian mobile
 // numbers gained a ninth digit, but many WhatsApp accounts still use the eight-digit form
-// (it depends on the area code: in the 2026-11-14 test 55 85 9 9154-xxxx only exists as
-// 55 85 9154-xxxx), so both are tried. Landlines (starting with 2 to 5) have no variant.
+// (it depends on the area code: in the 2026-11-14 test 55 DD 9 9xxx-xxxx only exists as
+// 55 DD 9xxx-xxxx), so both are tried. Landlines (starting with 2 to 5) have no variant.
 func phoneVariants(digits string) []string {
 	out := []string{digits}
 	if !strings.HasPrefix(digits, "55") {
@@ -117,8 +117,8 @@ func lookup(ctx context.Context, cli *whatsmeow.Client, numbers []string) (map[s
 			}
 			// WhatsApp may say a form "is in" and answer with the account's LID plus the
 			// canonical phone number (pn_jid). That canonical number is where messages go: in
-			// the 2026-11-14 test 55 85 9 9154-xxxx was "in", but sending to it failed with "no
-			// LID found", while the canonical 55 85 9154-xxxx worked.
+			// the 2026-11-14 test 55 DD 9 9xxx-xxxx was "in", but sending to it failed with "no
+			// LID found", while the canonical 55 DD 9xxx-xxxx worked.
 			a := account{pn: types.NewJID(v, types.DefaultUserServer)}
 			if r.PhoneNumber.Server == types.DefaultUserServer {
 				a.pn = r.PhoneNumber.ToNonAD()

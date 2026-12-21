@@ -224,6 +224,7 @@ instance key for instance routes. The complete reference will be published as an
 | `POST` | `/instances/{id}/pair` | Connect with a pairing code (phone number) |
 | `POST` | `/instances/{id}/logout` | Disconnect the number |
 | `DELETE` | `/instances/{id}` | Delete the instance |
+| `POST` | `/instances/{id}/key` | Generate a new API key for the instance (admin key; the old key stops working at once; shown only once) |
 | `POST` | `/instances/{id}/messages/text` | Send a text message |
 | `POST` | `/instances/{id}/contacts/check` | Check which numbers are on WhatsApp (up to 20) |
 | `GET` | `/instances/{id}/contacts/{jid}/photo` | Profile photo of a contact, group or channel (`?preview=1` for the thumbnail) |
@@ -531,18 +532,24 @@ The dashboard is built into the API binary (no separate service) and opens at
 `https://YOUR_API/dashboard/` — or at the root of the dashboard address (`PANEL_URL`, set by
 the installer). Sign in with the admin key. It lets you:
 
-- Create instances (the instance API key is shown once), connect them by QR code or pairing
-  code, unlink the number and delete them
-- See each instance's status, number, webhook and sending activity — including today's count
-  against the daily limits and a pause after failures — refreshed every 5 seconds
-- Set the webhook URL and secret
-- See webhook events that could not be delivered, and send them again or discard them
-- Send a test message
+- **Instances** — a list with the connected count, today's sends and the webhook queue at the
+  top; search by name, ID, profile name or number; filter by status or by webhook trouble;
+  sort by name or status; select several to unlink or delete them at once. Each row shows the
+  profile photo, the account type (WhatsApp or WhatsApp Business) and the number — masked by
+  default (`5511****21`), with a button to show it.
+- **One instance** — connect by QR code or pairing code, send a test, unlink; the number,
+  profile name and account; generate a new API key; webhook URL, secret and failed events
+  (send them again or discard them); automatic rejection of calls; sending activity, including
+  today's count against the daily limits and a pause after failures.
+- **Administration** — the server address and the admin key (masked, with copy), the API
+  version and what changed. No billing: the API is free.
 
-The admin key stays only in that browser tab (`sessionStorage`) and is forgotten when the tab
-closes. The pages load nothing from other sites and run under a strict Content-Security-Policy.
+Everything refreshes every 5 seconds. The admin key stays only in that browser tab
+(`sessionStorage`) and is forgotten when the tab closes. The pages load nothing from other
+sites except the profile photos, straight from WhatsApp's picture server and only while the
+numbers are shown, and run under a strict Content-Security-Policy.
 
-Planned: recent logs.
+Planned: a global webhook (every instance's events at one URL), MCP, recent logs.
 
 The interface is available in **English** and **Portuguese (Brazil)** — choose it in the
 dashboard or set `DEFAULT_LANGUAGE`.

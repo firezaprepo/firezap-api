@@ -1,18 +1,37 @@
 // FireZAP API dashboard. Plain JavaScript, no dependencies. It calls the same REST API with the
 // admin key typed by the user. Every value that comes from the API is written with textContent
 // (never parsed as HTML), and the server sends a strict Content-Security-Policy.
+//
+// Views (hash routes): #/instances (list), #/instances/<id> (one instance), #/admin.
 "use strict";
 
 const KEY_STORE = "fz.adminKey"; // sessionStorage: forgotten when the tab closes
 const LANG_STORE = "fz.lang"; // localStorage: only the language preference
+const PRIVACY_STORE = "fz.privacy"; // localStorage: "off" shows full numbers
 const REFRESH_MS = 5000;
+const PHOTO_TTL_MS = 30 * 60 * 1000;
+const REPO = "https://github.com/firezaprepo/firezap-api";
 
 let adminKey = "";
 let lang = "en";
+let cfg = { defaultLanguage: "en", version: "" };
 let refreshTimer = null;
 let dialogTimer = null;
 
+// List state, kept across refreshes.
+let instances = [];
+let loaded = false;
+let selectMode = false;
+const selected = new Set();
+let sortBy = { key: "status", dir: 1 };
+let privacy = true; // numbers masked by default, like a screen someone may be looking at
+const photos = new Map(); // id -> { phone, url, at }; url null = no photo (initials)
+const photoLoading = new Set();
+
 const $ = (id) => document.getElementById(id);
+
+// replaceChildren writes null as the text "null": skip the parts a view leaves out.
+const put = (box, ...parts) => box.replaceChildren(...parts.filter((p) => p !== null && p !== undefined && p !== false));
 
 function store(kind, op, key, value) {
   try {
@@ -35,7 +54,10 @@ function t(key, vars) {
 function applyTexts() {
   document.documentElement.lang = lang;
   for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
+  for (const node of document.querySelectorAll("[data-i18n-ph]")) node.setAttribute("placeholder", t(node.dataset.i18nPh));
+  for (const node of document.querySelectorAll("[data-i18n-title]")) node.setAttribute("title", t(node.dataset.i18nTitle));
   $("lang").value = lang;
+  $("privacy").textContent = privacy ? t("showNumbers") : t("hideNumbers");
 }
 
 // el("button", {class: "primary", onclick: fn}, "text", childNode)
@@ -83,11 +105,12 @@ async function api(method, path, body) {
   if (res.status === 401 && path === "/instances" && method === "GET") throw Object.assign(new Error(t("badKey")), { status: 401 });
   if (res.status === 401) { signOut(t("badKey")); throw new Error(t("badKey")); }
   if (res.status === 429) throw new Error(t("retryIn", { s: (data && data.retryAfter) || res.headers.get("Retry-After") || "?" }));
-  if (!res.ok) throw new Error(t("error", { msg: (data && data.error) || res.status }));
+  if (!res.ok) throw Object.assign(new Error(t("error", { msg: (data && data.error) || res.status })), { status: res.status });
   return data;
 }
 
 const inst = (id) => "/instances/" + encodeURIComponent(id);
+const byId = (id) => instances.find((i) => i.id === id);
 
 // ── Sign in / out ────────────────────────────────────────────────────────────
 async function signIn(key) {
@@ -95,8 +118,10 @@ async function signIn(key) {
   await api("GET", "/instances"); // throws on a bad key
   store("session", "set", KEY_STORE, key);
   $("login").hidden = true;
-  $("app").hidden = false;
+  $("nav").hidden = false;
   $("logout").hidden = false;
+  $("server-state").hidden = false;
+  if (!location.hash) location.hash = "#/instances";
   await refresh();
   clearInterval(refreshTimer);
   refreshTimer = setInterval(() => { if (!document.hidden && !$("dialog").open) refresh(); }, REFRESH_MS);
@@ -104,11 +129,14 @@ async function signIn(key) {
 
 function signOut(message) {
   adminKey = "";
+  instances = [];
+  loaded = false;
+  selected.clear();
+  photos.clear();
   store("session", "del", KEY_STORE);
   clearInterval(refreshTimer);
   closeDialog();
-  $("app").hidden = true;
-  $("logout").hidden = true;
+  for (const id of ["view-instances", "view-detail", "view-admin", "nav", "logout", "server-state"]) $(id).hidden = true;
   $("login").hidden = false;
   $("admin-key").value = "";
   const err = $("login-error");
@@ -116,36 +144,309 @@ function signOut(message) {
   err.hidden = !message;
 }
 
-// ── List ─────────────────────────────────────────────────────────────────────
+// ── Routing ──────────────────────────────────────────────────────────────────
+function currentRoute() {
+  const h = location.hash.replace(/^#\/?/, "");
+  if (h === "admin") return { view: "admin" };
+  const m = h.match(/^instances\/(.+)$/);
+  if (m) return { view: "detail", id: decodeURIComponent(m[1]) };
+  return { view: "instances" };
+}
+
+function render() {
+  if (!adminKey) return;
+  const r = currentRoute();
+  $("view-instances").hidden = r.view !== "instances";
+  $("view-detail").hidden = r.view !== "detail";
+  $("view-admin").hidden = r.view !== "admin";
+  $("nav-instances").classList.toggle("active", r.view !== "admin");
+  $("nav-admin").classList.toggle("active", r.view === "admin");
+  renderServerState();
+  if (r.view === "instances") renderList();
+  else if (r.view === "detail") renderDetail(r.id);
+  else renderAdmin();
+}
+
 async function refresh() {
   let data;
   try { data = await api("GET", "/instances"); } catch (e) { if (adminKey) toast(e.message); return; }
-  const list = (data && data.instances) || [];
-  list.sort((a, b) => a.id.localeCompare(b.id));
-  $("empty").hidden = list.length > 0;
-  $("list").replaceChildren(...list.map(card));
+  instances = (data && data.instances) || [];
+  loaded = true;
+  for (const id of [...selected]) if (!byId(id)) selected.delete(id);
+  render();
+  loadPhotos();
 }
 
-function card(i) {
+// ── Helpers ──────────────────────────────────────────────────────────────────
+const STATUS_ORDER = { connected: 0, qr: 1, connecting: 2, disconnected: 3, logged_out: 4 };
+
+// Shows a phone number the way people read it: +55 (11) 98765-4321. Accepts digits or a JID.
+function formatPhone(value) {
+  const d = String(value || "").split("@")[0].replace(/\D/g, "");
+  if (d.startsWith("55") && (d.length === 12 || d.length === 13)) {
+    const area = d.slice(2, 4), rest = d.slice(4);
+    return "+55 (" + area + ") " + rest.slice(0, rest.length - 4) + "-" + rest.slice(-4);
+  }
+  return d ? "+" + d : "";
+}
+
+// With privacy on, only the country/area code and the last two digits show: 5511****21.
+function shownPhone(value) {
+  const d = String(value || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (!privacy) return formatPhone(d);
+  return d.length > 6 ? d.slice(0, 4) + "****" + d.slice(-2) : "****";
+}
+
+function initials(name) {
+  const words = String(name || "?").replace(/[_-]+/g, " ").trim().split(/\s+/).filter(Boolean);
+  const s = words.length > 1 ? words[0][0] + words[1][0] : (words[0] || "?").slice(0, 2);
+  return s.toUpperCase();
+}
+
+function avatar(i, big) {
+  const p = photos.get(i.id);
+  const box = el("span", { class: "avatar" + (big ? " big" : "") });
+  const fallback = () => box.replaceChildren(el("span", { class: "initials" }, initials(i.name || i.id)));
+  if (p && p.url && p.phone === i.phone && !privacy) {
+    const img = el("img", { src: p.url, alt: "", loading: "lazy", referrerpolicy: "no-referrer" });
+    img.addEventListener("error", fallback);
+    box.append(img);
+  } else {
+    fallback();
+  }
+  return el("span", { class: "avatar-wrap" }, box, el("span", { class: "dot " + i.status, title: t("status_" + i.status) }));
+}
+
+// Profile photos of the linked numbers, one request at a time, cached for 30 minutes. A number
+// without a photo (or that hides it) keeps its initials. Hidden while numbers are masked.
+async function loadPhotos() {
+  if (privacy) return;
+  const now = Date.now();
+  for (const i of instances) {
+    if (i.status !== "connected" || !i.phone || photoLoading.has(i.id)) continue;
+    const p = photos.get(i.id);
+    if (p && p.phone === i.phone && now - p.at < PHOTO_TTL_MS) continue;
+    photoLoading.add(i.id);
+    let url = null;
+    try {
+      const r = await api("GET", inst(i.id) + "/contacts/" + encodeURIComponent(i.phone) + "/photo?preview=1");
+      if (r && typeof r.url === "string" && r.url.startsWith("https://")) url = r.url;
+    } catch (_) { /* no photo, hidden, or not connected right now */ }
+    photoLoading.delete(i.id);
+    photos.set(i.id, { phone: i.phone, url, at: Date.now() });
+    if (url && adminKey) render();
+  }
+}
+
+function accountKind(i) {
+  if (!i.phone) return t("notLinked");
+  return i.business ? t("waBusiness") : t("waPersonal");
+}
+
+function webhookSummary(i) {
+  const w = i.webhook || {};
+  if (!i.webhookUrl) return el("span", { class: "muted" }, t("whOff"));
+  if (w.failed) return el("span", { class: "text-bad" }, t("whFailed", { n: w.failed }));
+  if (w.pending) return el("span", { class: "text-warn" }, t("whPending", { n: w.pending }));
+  return el("span", { class: "text-ok" }, t("whOk"));
+}
+
+function todaySent(i) {
+  const d = (i.sending && i.sending.today) || {};
+  return d.sent || 0;
+}
+
+// ── Header and counters ──────────────────────────────────────────────────────
+function renderServerState() {
+  const total = instances.length;
+  const on = instances.filter((i) => i.status === "connected").length;
+  $("server-state").replaceChildren(el("span", { class: "dot connected" }), " ", t("serverOnline", { n: on, total }));
+}
+
+function renderStats() {
+  const total = instances.length;
+  const on = instances.filter((i) => i.status === "connected").length;
+  $("st-connected").textContent = String(on);
+  $("st-connected-of").textContent = t("statConnectedOf", { total });
+  $("st-connected-bar").max = Math.max(total, 1);
+  $("st-connected-bar").value = on;
+  $("st-sent").textContent = String(instances.reduce((n, i) => n + todaySent(i), 0));
+  const queued = instances.reduce((n, i) => n + ((i.sending && i.sending.queued) || 0), 0);
+  $("st-sent-hint").textContent = t("statQueued", { n: queued });
+  const pending = instances.reduce((n, i) => n + ((i.webhook && i.webhook.pending) || 0), 0);
+  const failed = instances.reduce((n, i) => n + ((i.webhook && i.webhook.failed) || 0), 0);
+  $("st-webhook").textContent = String(pending);
+  $("st-webhook-hint").replaceChildren(failed
+    ? el("button", { class: "link text-bad", onclick: () => { $("filter").value = "webhook"; renderList(); } }, t("statFailed", { n: failed }))
+    : t("statNoFailures"));
+}
+
+// ── List ─────────────────────────────────────────────────────────────────────
+function visibleInstances() {
+  const q = $("search").value.trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, "");
+  const f = $("filter").value;
+  const list = instances.filter((i) => {
+    if (f === "connected" && i.status !== "connected") return false;
+    if (f === "waiting" && i.status !== "qr" && i.status !== "connecting") return false;
+    if (f === "off" && i.status !== "disconnected" && i.status !== "logged_out") return false;
+    if (f === "webhook" && !(i.webhook && (i.webhook.failed || i.webhook.pending))) return false;
+    if (!q) return true;
+    const text = [i.id, i.name, i.profileName, i.businessName].join(" ").toLowerCase();
+    return text.includes(q) || (qDigits.length >= 3 && String(i.phone || "").includes(qDigits));
+  });
+  const dir = sortBy.dir;
+  list.sort((a, b) => {
+    if (sortBy.key === "status") {
+      const d = (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9);
+      if (d) return d * dir;
+    }
+    return (a.name || a.id).localeCompare(b.name || b.id, lang) * (sortBy.key === "name" ? dir : 1);
+  });
+  return list;
+}
+
+function renderList() {
+  renderStats();
+  for (const b of document.querySelectorAll("button.sort")) {
+    const on = b.dataset.sort === sortBy.key;
+    b.classList.toggle("on", on);
+    b.textContent = t(b.dataset.i18n) + (on ? (sortBy.dir > 0 ? " ↑" : " ↓") : "");
+  }
+  $("table").classList.toggle("selecting", selectMode);
+  $("select-mode").setAttribute("aria-pressed", String(selectMode));
+  $("bulk").hidden = !selectMode;
+  $("bulk-count").textContent = t("selectedCount", { n: selected.size });
+  const list = visibleInstances();
+  $("rows").replaceChildren(...list.map(row));
+  const empty = $("empty");
+  empty.hidden = list.length > 0 || !loaded;
+  empty.textContent = instances.length ? t("noMatches") : t("noInstances");
+}
+
+function row(i) {
+  const go = () => {
+    if (selectMode) { toggleSelected(i.id); return; }
+    location.hash = "#/instances/" + encodeURIComponent(i.id);
+  };
+  const check = el("input", { type: "checkbox", "aria-label": i.id });
+  check.checked = selected.has(i.id);
+  check.addEventListener("click", (e) => { e.stopPropagation(); toggleSelected(i.id); });
+  const sub = i.profileName || i.businessName || i.id;
+  const today = (i.sending && i.sending.today) || {};
+  return el("tr", { class: "clickable" + (selected.has(i.id) ? " picked" : ""), onclick: go, tabindex: "0",
+    onkeydown: (e) => { if (e.key === "Enter") go(); } },
+    el("td", { class: "col-check" }, check),
+    el("td", {}, el("div", { class: "who" }, avatar(i),
+      el("div", { class: "who-text" }, el("div", { class: "who-name" }, i.name || i.id), el("div", { class: "muted small" }, sub)))),
+    el("td", {}, el("span", { class: "badge " + i.status }, t("status_" + i.status))),
+    el("td", {}, el("div", {}, accountKind(i)), el("div", { class: "muted small mono" }, shownPhone(i.phone) || t("none"))),
+    el("td", { class: "hide-sm" }, String(todaySent(i)), today.pausedUntil ? el("span", { class: "text-bad small" }, " · " + t("paused")) : null),
+    el("td", { class: "hide-sm" }, webhookSummary(i)),
+    el("td", { class: "col-go muted" }, "›"));
+}
+
+function toggleSelected(id) {
+  if (selected.has(id)) selected.delete(id); else selected.add(id);
+  renderList();
+}
+
+async function bulkUnlink() {
+  const list = [...selected].map(byId).filter((i) => i && (i.phone || i.status === "connected"));
+  if (!list.length) { toast(t("bulkNothingToUnlink")); return; }
+  if (!window.confirm(t("bulkConfirmUnlink", { n: list.length }))) return;
+  let ok = 0;
+  for (const i of list) { try { await api("POST", inst(i.id) + "/logout"); ok++; } catch (_) { /* reported in the count */ } }
+  toast(t("bulkUnlinked", { n: ok, total: list.length }));
+  refresh();
+}
+
+function bulkDelete() {
+  const ids = [...selected];
+  if (!ids.length) return;
+  const word = t("bulkDeleteWord");
+  const typed = el("input", { id: "f-confirm", autocomplete: "off", spellcheck: "false" });
+  openDialog(t("bulkDeleteTitle", { n: ids.length }),
+    el("p", {}, t("bulkConfirmDelete", { n: ids.length })),
+    el("ul", { class: "plain" }, ...ids.map((id) => el("li", { class: "mono small" }, id))),
+    form([field("f-confirm", t("typeToConfirm", { id: word }), typed)], t("remove"), async () => {
+      if (typed.value.trim() !== word) throw new Error(t("typeToConfirm", { id: word }));
+      let ok = 0;
+      for (const id of ids) { try { await api("DELETE", inst(id)); ok++; selected.delete(id); } catch (_) { /* counted */ } }
+      closeDialog();
+      toast(t("bulkDeleted", { n: ok, total: ids.length }));
+      refresh();
+    }));
+}
+
+// ── One instance ─────────────────────────────────────────────────────────────
+function section(title, ...body) {
+  return el("div", { class: "card section" }, el("h2", {}, title), ...body);
+}
+
+function facts(...pairs) {
+  const dl = el("dl", { class: "facts" });
+  for (let n = 0; n < pairs.length; n += 2) dl.append(el("dt", {}, pairs[n]), el("dd", {}, pairs[n + 1]));
+  return dl;
+}
+
+function renderDetail(id) {
+  const box = $("view-detail");
+  const back = el("a", { href: "#/instances", class: "back" }, "‹ " + t("backToList"));
+  const i = byId(id);
+  if (!i) {
+    put(box, back, loaded ? el("p", { class: "card muted" }, t("instanceNotFound", { id })) : null);
+    return;
+  }
   const s = i.sending || { lastMinute: 0, lastHour: 0, queued: 0 };
   const linked = i.status === "connected" || !!i.phone;
-  return el("article", { class: "card" },
-    el("div", { class: "inst-head" },
-      el("div", {}, el("div", { class: "inst-name" }, i.name || i.id), el("div", { class: "inst-id" }, i.id)),
-      el("span", { class: "badge " + i.status }, t("status_" + i.status))),
-    el("dl", { class: "facts" },
-      el("dt", {}, t("phone")), el("dd", {}, i.phone ? "+" + i.phone : t("none")),
-      el("dt", {}, t("webhook")), el("dd", {}, i.webhookUrl || t("none"), webhookState(i)),
-      el("dt", {}, t("sending")), el("dd", {}, t("sendingValue", { m: s.lastMinute, h: s.lastHour, q: s.queued })),
-      el("dt", {}, t("today")), el("dd", {}, todayText(s.today))),
+  const st = i.settings || {};
+  const w = i.webhook || {};
+  const created = i.createdAt ? new Date(i.createdAt).toLocaleString(lang) : t("none");
+
+  put(box,
+    back,
+    el("div", { class: "card detail-head" },
+      avatar(i, true),
+      el("div", { class: "grow" },
+        el("h1", {}, i.name || i.id),
+        el("div", { class: "muted mono small" }, i.id),
+        el("div", { class: "row tight" }, el("span", { class: "badge " + i.status }, t("status_" + i.status)),
+          i.profileName ? el("span", { class: "muted small" }, i.profileName) : null)),
+      el("div", { class: "actions" },
+        i.status !== "connected" ? el("button", { class: "primary", onclick: () => connectDialog(i) }, t("connect")) : null,
+        i.status === "connected" ? el("button", { onclick: () => testDialog(i) }, t("sendTest")) : null,
+        linked ? el("button", { onclick: () => unlink(i) }, t("unlink")) : null)),
     pausedNotice(s.today),
-    el("div", { class: "actions" },
-      i.status !== "connected" ? el("button", { class: "primary", onclick: () => connectDialog(i) }, t("connect")) : null,
-      i.status === "connected" ? el("button", { onclick: () => testDialog(i) }, t("sendTest")) : null,
-      el("button", { onclick: () => webhookDialog(i) }, t("setWebhook")),
-      el("button", { onclick: () => callsDialog(i) }, t("calls")),
-      linked ? el("button", { onclick: () => unlink(i) }, t("unlink")) : null,
-      el("button", { class: "danger", onclick: () => removeDialog(i) }, t("remove"))));
+    el("div", { class: "sections" },
+      section(t("secNumber"), facts(
+        t("phone"), shownPhone(i.phone) || t("none"),
+        t("account"), i.business ? t("waBusiness") + (i.businessName ? " · " + i.businessName : "") : accountKind(i),
+        t("profileName"), i.profileName || t("none"),
+        t("createdAt"), created)),
+      section(t("secKey"),
+        el("p", { class: "muted small" }, t("keyHelp")),
+        el("button", { onclick: () => rotateKeyDialog(i) }, t("rotateKey"))),
+      section(t("webhook"), facts(
+        t("webhookUrl"), i.webhookUrl || t("whOff"),
+        t("whState"), webhookSummary(i)),
+        el("div", { class: "actions" },
+          el("button", { onclick: () => webhookDialog(i) }, t("setWebhook")),
+          w.failed ? el("button", { onclick: () => failuresDialog(i) }, t("whSee")) : null)),
+      section(t("calls"), facts(
+        t("rejectCalls"), st.rejectCalls ? t("yes") : t("no"),
+        t("rejectCallMessage"), st.rejectCallMessage || t("none")),
+        el("div", { class: "actions" }, el("button", { onclick: () => callsDialog(i) }, t("configure")))),
+      section(t("sending"), facts(
+        t("lastMinute"), String(s.lastMinute),
+        t("lastHour"), String(s.lastHour),
+        t("queued"), String(s.queued),
+        t("today"), todayText(s.today))),
+      el("div", { class: "card section danger-zone" },
+        el("h2", {}, t("dangerZone")),
+        el("p", { class: "muted small" }, t("deleteHelp")),
+        el("button", { class: "danger", onclick: () => removeDialog(i) }, t("remove")))));
 }
 
 // Today's sending against the daily limits (absent limits mean none is set).
@@ -164,39 +465,57 @@ function pausedNotice(d) {
   return el("p", { class: "notice" }, t("pausedUntil", { t: until }));
 }
 
-// Events waiting for the webhook and the ones that gave up, with a way to see them.
-function webhookState(i) {
-  const w = i.webhook || {};
-  if (!w.pending && !w.failed) return null;
-  const parts = [];
-  if (w.pending) parts.push(t("whPending", { n: w.pending }));
-  if (w.failed) parts.push(t("whFailed", { n: w.failed }));
-  return el("span", {}, " · " + parts.join(" · ") + " ",
-    w.failed ? el("button", { class: "link", onclick: () => failuresDialog(i) }, t("whSee")) : null);
+// ── Administration ───────────────────────────────────────────────────────────
+function copyButton(value) {
+  const b = el("button", { type: "button", class: "small-btn", onclick: async () => {
+    try { await navigator.clipboard.writeText(value); b.textContent = t("copied"); setTimeout(() => { b.textContent = t("copy"); }, 1500); } catch (_) { /* select by hand */ }
+  } }, t("copy"));
+  return b;
 }
 
-async function failuresDialog(i) {
-  let data;
-  try { data = await api("GET", inst(i.id) + "/webhook/failures?limit=100"); } catch (e) { toast(e.message); return; }
-  const list = (data && data.failures) || [];
-  const when = (v) => (v ? new Date(v).toLocaleString(lang) : "");
-  const act = async (what) => {
-    try {
-      const res = await api("POST", inst(i.id) + "/webhook/failures/" + what);
-      closeDialog();
-      toast(what === "retry" ? t("whRequeued", { n: res.requeued }) : t("whDiscarded", { n: res.discarded }));
-      refresh();
-    } catch (e) { toast(e.message); }
-  };
-  openDialog(t("whFailuresTitle", { id: i.id }),
-    el("p", { class: "muted small" }, t("whFailuresHelp")),
-    list.length ? el("ul", { class: "failures" }, ...list.map((f) =>
-      el("li", {}, el("strong", {}, f.event), " · ", when(f.failedAt || f.createdAt), " · ", t("whAttempts", { n: f.attempts }),
-        el("div", { class: "muted small" }, f.lastError)))) : el("p", {}, t("none")),
-    el("div", { class: "row" },
-      list.length ? el("button", { class: "primary", onclick: () => act("retry") }, t("whRetryAll")) : null,
-      list.length ? el("button", { class: "danger", onclick: () => { if (window.confirm(t("whConfirmDiscard"))) act("discard"); } }, t("whDiscardAll")) : null,
-      el("button", { onclick: closeDialog }, t("done"))));
+function adminRow(label, value, ...extra) {
+  return el("div", { class: "admin-row" }, el("div", { class: "muted" }, label), el("div", { class: "admin-value" }, value), ...extra);
+}
+
+function renderAdmin() {
+  const box = $("view-admin");
+  const origin = location.origin;
+  const masked = adminKey.slice(0, 4) + "••••••••";
+  const keyText = el("code", { class: "mono" }, masked);
+  let shown = false;
+  const reveal = el("button", { type: "button", class: "small-btn", onclick: () => {
+    shown = !shown;
+    keyText.textContent = shown ? adminKey : masked;
+    reveal.textContent = shown ? t("hide") : t("show");
+  } }, t("show"));
+  const total = instances.length;
+  const on = instances.filter((i) => i.status === "connected").length;
+  const version = cfg.version || t("none");
+
+  box.replaceChildren(
+    el("h1", {}, t("admin")),
+    el("h2", { class: "group" }, t("credentials")),
+    el("div", { class: "card list" },
+      adminRow(t("serverUrl"), el("code", { class: "mono" }, origin), copyButton(origin)),
+      adminRow(t("adminKey"), keyText, reveal, copyButton(adminKey)),
+      el("p", { class: "muted small pad" }, t("adminKeyHelp"))),
+    el("h2", { class: "group" }, t("forAll")),
+    el("div", { class: "card list" },
+      el("div", { class: "admin-row" }, el("div", {}, el("strong", {}, t("globalWebhook")), el("div", { class: "muted small" }, t("globalWebhookHelp"))),
+        el("span", { class: "soon" }, t("soon"))),
+      el("div", { class: "admin-row" }, el("div", {}, el("strong", {}, t("mcp")), el("div", { class: "muted small" }, t("mcpHelp"))),
+        el("span", { class: "soon" }, t("soon"))),
+      el("div", { class: "admin-row" }, el("div", {}, el("strong", {}, t("apiDocs")), el("div", { class: "muted small" }, t("apiDocsHelp"))),
+        el("a", { href: REPO + "#readme", rel: "noopener noreferrer", target: "_blank" }, t("open") + " ↗"))),
+    el("h2", { class: "group" }, t("server")),
+    el("div", { class: "card list" },
+      adminRow(t("host"), el("code", { class: "mono" }, location.host)),
+      adminRow(t("apiVersion"), el("span", {}, el("code", { class: "mono" }, version), " ",
+        el("a", { href: REPO + "/commits/main", rel: "noopener noreferrer", target: "_blank" }, t("whatChanged")))),
+      adminRow(t("instances"), t("serverOnline", { n: on, total })),
+      adminRow(t("defaultLanguage"), cfg.defaultLanguage === "pt-BR" ? "Português (Brasil)" : "English"),
+      adminRow(t("license"), el("a", { href: REPO + "/blob/main/LICENSE", rel: "noopener noreferrer", target: "_blank" }, "Apache 2.0"))),
+    el("p", { class: "muted small" }, t("freeNote")));
 }
 
 // ── Dialog ───────────────────────────────────────────────────────────────────
@@ -258,8 +577,22 @@ function createDialog() {
       el("p", { class: "notice" }, t("apiKeyOnce")), secretBox(res.apiKey),
       el("div", { class: "row" },
         el("button", { class: "primary", onclick: () => connectDialog(created) }, t("connect")),
-        el("button", { onclick: closeDialog }, t("done"))));
+        el("button", { onclick: () => { closeDialog(); location.hash = "#/instances/" + encodeURIComponent(created.id); } }, t("done"))));
   }));
+}
+
+// A new API key for the instance. Whoever uses the old one (an app, an integration) stops
+// working at once, so it asks for the instance id like a delete does.
+function rotateKeyDialog(i) {
+  const typed = el("input", { id: "f-confirm", autocomplete: "off", spellcheck: "false" });
+  openDialog(t("rotateKeyTitle", { id: i.id }),
+    el("p", { class: "notice" }, t("rotateKeyWarn")),
+    form([field("f-confirm", t("typeToConfirm", { id: i.id }), typed)], t("rotateKey"), async () => {
+      if (typed.value.trim() !== i.id) throw new Error(t("typeToConfirm", { id: i.id }));
+      const res = await api("POST", inst(i.id) + "/key");
+      openDialog(t("rotateKeyTitle", { id: i.id }), el("p", { class: "notice" }, t("apiKeyOnce")), secretBox(res.apiKey),
+        el("button", { class: "primary", onclick: closeDialog }, t("done")));
+    }));
 }
 
 function connectDialog(i) {
@@ -324,7 +657,7 @@ function webhookDialog(i) {
   url.value = i.webhookUrl || "";
   const secret = el("input", { id: "f-secret", type: "password", autocomplete: "new-password", spellcheck: "false" });
   openDialog(t("webhookTitle", { id: i.id }), form([
-    field("f-url", t("webhookUrl"), url),
+    field("f-url", t("webhookUrlEdit"), url),
     field("f-secret", t("webhookSecret"), secret, t("webhookSecretHelp")),
   ], t("save"), async () => {
     const res = await api("PUT", inst(i.id) + "/webhook", { url: url.value.trim(), secret: secret.value });
@@ -337,6 +670,30 @@ function webhookDialog(i) {
       toast(t("saved"));
     }
   }));
+}
+
+async function failuresDialog(i) {
+  let data;
+  try { data = await api("GET", inst(i.id) + "/webhook/failures?limit=100"); } catch (e) { toast(e.message); return; }
+  const list = (data && data.failures) || [];
+  const when = (v) => (v ? new Date(v).toLocaleString(lang) : "");
+  const act = async (what) => {
+    try {
+      const res = await api("POST", inst(i.id) + "/webhook/failures/" + what);
+      closeDialog();
+      toast(what === "retry" ? t("whRequeued", { n: res.requeued }) : t("whDiscarded", { n: res.discarded }));
+      refresh();
+    } catch (e) { toast(e.message); }
+  };
+  openDialog(t("whFailuresTitle", { id: i.id }),
+    el("p", { class: "muted small" }, t("whFailuresHelp")),
+    list.length ? el("ul", { class: "failures" }, ...list.map((f) =>
+      el("li", {}, el("strong", {}, f.event), " · ", when(f.failedAt || f.createdAt), " · ", t("whAttempts", { n: f.attempts }),
+        el("div", { class: "muted small" }, f.lastError)))) : el("p", {}, t("none")),
+    el("div", { class: "row" },
+      list.length ? el("button", { class: "primary", onclick: () => act("retry") }, t("whRetryAll")) : null,
+      list.length ? el("button", { class: "danger", onclick: () => { if (window.confirm(t("whConfirmDiscard"))) act("discard"); } }, t("whDiscardAll")) : null,
+      el("button", { onclick: closeDialog }, t("done"))));
 }
 
 // Automatic rejection of incoming calls, with an optional message to the caller.
@@ -357,16 +714,6 @@ function callsDialog(i) {
   }));
 }
 
-// Shows a phone number the way people read it: +55 (85) 99154-0577. Accepts digits or a JID.
-function formatPhone(value) {
-  const d = String(value || "").split("@")[0].replace(/\D/g, "");
-  if (d.startsWith("55") && (d.length === 12 || d.length === 13)) {
-    const area = d.slice(2, 4), rest = d.slice(4);
-    return "+55 (" + area + ") " + rest.slice(0, rest.length - 4) + "-" + rest.slice(-4);
-  }
-  return d ? "+" + d : "";
-}
-
 function testDialog(i) {
   const to = el("input", { id: "f-to", inputmode: "tel", required: true, autocomplete: "off" });
   const preview = el("p", { class: "muted small" }, t("phoneHint"));
@@ -379,7 +726,7 @@ function testDialog(i) {
   ], t("send"), async () => {
     const res = await api("POST", inst(i.id) + "/messages/text", { to: to.value, text: text.value });
     closeDialog();
-    toast(t("sentTo", { to: formatPhone(res.to) }));
+    toast(t("sentTo", { to: shownPhone(res.to) }));
     refresh();
   }));
 }
@@ -399,17 +746,18 @@ function removeDialog(i) {
     await api("DELETE", inst(i.id));
     closeDialog();
     toast(t("deleted"));
+    location.hash = "#/instances";
     refresh();
   }));
 }
 
 // ── Start ────────────────────────────────────────────────────────────────────
 async function start() {
-  let cfg = { defaultLanguage: "en", version: "" };
   try { cfg = await (await fetch("config.json", { cache: "no-store" })).json(); } catch (_) { /* defaults */ }
   const saved = store("local", "get", LANG_STORE);
   const browser = (navigator.language || "").toLowerCase().startsWith("pt") ? "pt-BR" : "";
   lang = window.I18N[saved] ? saved : window.I18N[cfg.defaultLanguage] ? cfg.defaultLanguage : browser || "en";
+  privacy = store("local", "get", PRIVACY_STORE) !== "off";
   $("version").textContent = cfg.version ? "v" + cfg.version : "";
   applyTexts();
 
@@ -417,10 +765,32 @@ async function start() {
     lang = e.target.value;
     store("local", "set", LANG_STORE, lang);
     applyTexts();
-    if (adminKey) refresh();
+    render();
   });
   $("logout").addEventListener("click", () => signOut(""));
   $("new-instance").addEventListener("click", createDialog);
+  $("refresh").addEventListener("click", () => refresh());
+  $("search").addEventListener("input", renderList);
+  $("filter").addEventListener("change", renderList);
+  $("select-mode").addEventListener("click", () => { selectMode = !selectMode; if (!selectMode) selected.clear(); renderList(); });
+  $("bulk-cancel").addEventListener("click", () => { selectMode = false; selected.clear(); renderList(); });
+  $("bulk-all").addEventListener("click", () => { for (const i of visibleInstances()) selected.add(i.id); renderList(); });
+  $("bulk-unlink").addEventListener("click", bulkUnlink);
+  $("bulk-delete").addEventListener("click", bulkDelete);
+  $("privacy").addEventListener("click", () => {
+    privacy = !privacy;
+    store("local", "set", PRIVACY_STORE, privacy ? "on" : "off");
+    applyTexts();
+    render();
+    loadPhotos();
+  });
+  for (const b of document.querySelectorAll("button.sort")) {
+    b.addEventListener("click", () => {
+      sortBy = sortBy.key === b.dataset.sort ? { key: sortBy.key, dir: -sortBy.dir } : { key: b.dataset.sort, dir: 1 };
+      renderList();
+    });
+  }
+  window.addEventListener("hashchange", render);
   $("dialog").addEventListener("close", stopDialogTimer);
   $("login-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();

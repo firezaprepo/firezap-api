@@ -227,6 +227,7 @@ um arquivo OpenAPI.
 | `POST` | `/instances/{id}/pair` | Conectar com código de pareamento (número de telefone) |
 | `POST` | `/instances/{id}/logout` | Desconectar o número |
 | `DELETE` | `/instances/{id}` | Apagar a instância |
+| `POST` | `/instances/{id}/key` | Gerar uma nova chave de API para a instância (chave de admin; a antiga para de funcionar na hora; aparece uma única vez) |
 | `POST` | `/instances/{id}/messages/text` | Enviar mensagem de texto |
 | `POST` | `/instances/{id}/contacts/check` | Conferir quais números estão no WhatsApp (até 20) |
 | `GET` | `/instances/{id}/contacts/{jid}/photo` | Foto de perfil de contato, grupo ou canal (`?preview=1` para a miniatura) |
@@ -540,19 +541,24 @@ O painel vem dentro do próprio binário da API (sem serviço separado) e abre e
 `https://SUA_API/dashboard/` — ou na raiz do endereço do painel (`PANEL_URL`, gravado pelo
 instalador). Entre com a chave de administrador. Ele permite:
 
-- Criar instâncias (a chave de API da instância aparece uma única vez), conectar por QR code ou
-  código de pareamento, desvincular o número e apagar
-- Ver o estado, o número, o webhook e os envios de cada instância — inclusive a contagem do dia
-  contra os limites diários e a pausa depois de falhas —, atualizados a cada 5 segundos
-- Configurar a URL e o segredo do webhook
-- Ver os eventos de webhook que não foram entregues, e reenviar ou descartar
-- Enviar uma mensagem de teste
+- **Instâncias** — uma lista com o total de conectadas, os envios do dia e a fila do webhook no
+  topo; busca por nome, ID, nome do perfil ou número; filtro por estado ou por problema no
+  webhook; ordenação por nome ou estado; seleção de várias para desvincular ou apagar de uma
+  vez. Cada linha mostra a foto do perfil, o tipo de conta (WhatsApp ou WhatsApp Business) e o
+  número — mascarado por padrão (`5511****21`), com um botão para mostrar.
+- **Uma instância** — conectar por QR code ou código de pareamento, enviar teste, desvincular;
+  o número, o nome do perfil e a conta; gerar uma nova chave de API; URL, segredo e eventos com
+  falha do webhook (reenviar ou descartar); recusa automática de ligações; os envios, inclusive
+  a contagem do dia contra os limites diários e a pausa depois de falhas.
+- **Administração** — o endereço do servidor e a chave de administrador (mascarada, com copiar),
+  a versão da API e o que mudou. Sem cobrança: a API é gratuita.
 
-A chave de administrador fica só naquela aba do navegador (`sessionStorage`) e é esquecida
-quando a aba fecha. As páginas não carregam nada de outros sites e rodam com uma
-Content-Security-Policy rígida.
+Tudo se atualiza a cada 5 segundos. A chave de administrador fica só naquela aba do navegador
+(`sessionStorage`) e é esquecida quando a aba fecha. As páginas não carregam nada de outros
+sites, a não ser as fotos de perfil, direto do servidor de imagens do WhatsApp e só enquanto os
+números estão à mostra, e rodam com uma Content-Security-Policy rígida.
 
-Planejado: logs recentes.
+Planejado: webhook global (os eventos de todas as instâncias numa URL), MCP, logs recentes.
 
 A interface está disponível em **inglês** e **português (Brasil)** — escolha no próprio painel
 ou defina `DEFAULT_LANGUAGE`.

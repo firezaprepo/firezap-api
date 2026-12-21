@@ -50,14 +50,19 @@ var (
 
 // Info is the public view of an instance.
 type Info struct {
-	ID         string    `json:"id"`
-	Name       string    `json:"name"`
-	Status     Status    `json:"status"`
-	Phone      string    `json:"phone,omitempty"`
-	WebhookURL string    `json:"webhookUrl,omitempty"`
-	CreatedAt  time.Time `json:"createdAt"`
-	Sending    SendStats `json:"sending"`
-	Settings   Settings  `json:"settings"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Status Status `json:"status"`
+	Phone  string `json:"phone,omitempty"`
+	// ProfileName is the name the linked account shows on WhatsApp (its push name).
+	ProfileName string `json:"profileName,omitempty"`
+	// BusinessName is set when the linked account is a WhatsApp Business account.
+	BusinessName string    `json:"businessName,omitempty"`
+	Business     bool      `json:"business"`
+	WebhookURL   string    `json:"webhookUrl,omitempty"`
+	CreatedAt    time.Time `json:"createdAt"`
+	Sending      SendStats `json:"sending"`
+	Settings     Settings  `json:"settings"`
 	// Webhook is how many events wait for delivery and how many gave up (filled by the HTTP
 	// layer from the outbox).
 	Webhook *webhook.Counts `json:"webhook,omitempty"`
@@ -203,6 +208,27 @@ func (m *Manager) Create(ctx context.Context, id, name string) (Info, string, er
 	return rt.info(), key, nil
 }
 
+// RotateKey gives the instance a new API key and returns it; the old key stops working at once.
+// The key is shown only here, like on Create: only its hash is stored.
+func (m *Manager) RotateKey(ctx context.Context, id string) (string, error) {
+	rt, err := m.get(id)
+	if err != nil {
+		return "", err
+	}
+	key, err := auth.NewKey()
+	if err != nil {
+		return "", err
+	}
+	hash := auth.HashKey(key)
+	if err := m.store.SetAPIKeyHash(ctx, id, hash); err != nil {
+		return "", err
+	}
+	rt.mu.Lock()
+	rt.rec.APIKeyHash = hash
+	rt.mu.Unlock()
+	return key, nil
+}
+
 // List returns every instance.
 func (m *Manager) List() []Info {
 	m.mu.RLock()
@@ -246,6 +272,9 @@ func (rt *runtime) info() Info {
 	in := Info{ID: rt.rec.ID, Name: rt.rec.Name, Status: rt.status, WebhookURL: rt.rec.WebhookURL, CreatedAt: rt.rec.CreatedAt, Settings: rt.rec.Settings}
 	if rt.client != nil && rt.client.Store.ID != nil {
 		in.Phone = rt.client.Store.ID.User
+		in.ProfileName = rt.client.Store.PushName
+		in.BusinessName = rt.client.Store.BusinessName
+		in.Business = in.BusinessName != ""
 	}
 	in.Sending = rt.sendStats()
 	return in

@@ -15,9 +15,10 @@ import (
 var files embed.FS
 
 // securityHeaders lock the dashboard down: only its own files, no inline scripts, no framing.
-// The QR code arrives as a data: image, so img-src allows data:.
+// The QR code arrives as a data: image, so img-src allows data:; profile photos come straight
+// from WhatsApp's picture server (pps.whatsapp.net), with no referrer.
 func securityHeaders(h http.Header) {
-	h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "+
+	h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://pps.whatsapp.net; "+
 		"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("X-Content-Type-Options", "nosniff")
