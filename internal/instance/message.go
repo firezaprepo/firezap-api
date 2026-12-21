@@ -139,6 +139,8 @@ func withContext(msg *waE2E.Message, ci *waE2E.ContextInfo) *waE2E.Message {
 		msg.ContactMessage.ContextInfo = ci
 	case msg.ContactsArrayMessage != nil:
 		msg.ContactsArrayMessage.ContextInfo = ci
+	case msg.StickerMessage != nil:
+		msg.StickerMessage.ContextInfo = ci
 	}
 	return msg
 }
@@ -179,8 +181,15 @@ func quotedOf(m *waE2E.Message) *QuotedRef {
 }
 
 // EditText changes the text of a message this number sent. WhatsApp only accepts edits for a
-// short time after sending (about 15 minutes); later edits are ignored by the phones.
+// short time after sending (about 15 minutes); later edits are ignored by the phones. chatTo may
+// be empty for a message sent in the last days: its chat is remembered (see sent.go).
 func (m *Manager) EditText(ctx context.Context, id, chatTo, messageID, text string) (string, error) {
+	if strings.TrimSpace(chatTo) == "" {
+		var err error
+		if chatTo, err = m.sentChat(ctx, id, messageID); err != nil {
+			return "", err
+		}
+	}
 	chat, err := ParseRecipient(chatTo)
 	if err != nil {
 		return "", err
@@ -203,7 +212,11 @@ func (m *Manager) EditText(ctx context.Context, id, chatTo, messageID, text stri
 
 // DeleteMessage deletes a message for everyone. This number's own messages can always be deleted
 // (WhatsApp limits how old they can be); in a group, an admin can also delete other people's.
+// Without a chat, the message must be one this number sent in the last days (see sent.go).
 func (m *Manager) DeleteMessage(ctx context.Context, id string, r MessageRef) (string, error) {
+	if err := m.fillRef(ctx, id, &r); err != nil {
+		return "", err
+	}
 	chat, sender, err := resolveRef(r)
 	if err != nil {
 		return "", err

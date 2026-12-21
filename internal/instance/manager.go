@@ -97,6 +97,7 @@ type runtime struct {
 	presence presenceTimer // pending "stop typing" per chat (presence.go)
 	unread   unreadBook    // received messages not marked as read yet (presence.go)
 	photos   photoBook     // profile photo lookups (photo.go)
+	calls    callBook      // recent call offers, to decline them by id (calls.go)
 }
 
 // Manager owns every instance.
@@ -109,6 +110,7 @@ type Manager struct {
 	limits    SendLimits
 	daily     DailyLimits
 	pace      pacingStore
+	sent      sentStore
 
 	mu        sync.RWMutex
 	instances map[string]*runtime
@@ -122,7 +124,7 @@ func NewManager(st *store.Store, container *sqlstore.Container, hooks *webhook.D
 		limits: limits, daily: daily, instances: map[string]*runtime{},
 	}
 	if st != nil {
-		m.pace = st
+		m.pace, m.sent = st, st
 	}
 	return m
 }
@@ -167,6 +169,7 @@ func (m *Manager) Restore(ctx context.Context) error {
 		}(rec.ID, rt.client)
 	}
 	m.log.Info("instances restored", "total", len(recs))
+	go m.pruneSent()
 	return nil
 }
 
@@ -432,9 +435,10 @@ func (m *Manager) SetWebhook(ctx context.Context, id, url, secret string) (strin
 	return secret, nil
 }
 
-// SendText sends a text message, optionally as a reply (quote may be nil), and returns the
-// WhatsApp message ID. It goes through the instance's send queue and limits.
-func (m *Manager) SendText(ctx context.Context, id, to, text string, quote *Quote) (Sent, error) {
+// SendText sends a text message, optionally as a reply (quote may be nil) and mentioning group
+// members, and returns the WhatsApp message ID. It goes through the instance's send queue and
+// limits.
+func (m *Manager) SendText(ctx context.Context, id, to, text string, quote *Quote, mentions Mentions) (Sent, error) {
 	jid, err := ParseRecipient(to)
 	if err != nil {
 		return Sent{}, err
@@ -448,6 +452,9 @@ func (m *Manager) SendText(ctx context.Context, id, to, text string, quote *Quot
 	}
 	ci, err := quoteContext(cli, jid, quote)
 	if err != nil {
+		return Sent{}, err
+	}
+	if ci, err = m.withMentions(ctx, cli, jid, ci, mentions); err != nil {
 		return Sent{}, err
 	}
 	msgID, err := m.pacedNew(ctx, rt, cli, jid, withContext(&waE2E.Message{Conversation: proto.String(text)}, ci))
@@ -505,6 +512,7 @@ func (m *Manager) send(ctx context.Context, rt *runtime, cli *whatsmeow.Client, 
 	})
 	if err == nil && opener {
 		m.markChats(rt, chatForms(ctx, cli, jid)...)
+		m.rememberSent(rt, id, jid.String()) // so it can be edited or deleted by id alone
 	}
 	return id, err
 }
@@ -704,6 +712,9 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		// Remember what was received, so POST /chats/read can mark the chat; a message sent
 		// from this number means the chat was answered, and the phone marked it read.
 		if e.Info.IsFromMe {
+			if k := d.Kind; k != "reaction" && k != "revoke" && k != "edit" {
+				m.rememberSent(rt, e.Info.ID, e.Info.Chat.String()) // typed on the phone
+			}
 			rt.unread.forget(e.Info.Chat.String())
 			if ChatType(e.Info.Chat) == "private" {
 				for _, f := range chatForms(ctx, cli, e.Info.Chat) {

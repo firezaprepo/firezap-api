@@ -77,6 +77,8 @@ Planned for the first releases:
 - Text, images, video, documents, audio (including voice notes) and stickers
 - Reactions, replies (quoted messages), edit and delete
 - Contact cards (vCard), "typing…" and "recording audio…", mark chats as read
+- Mention group members — everyone, or a list — in text and media
+- Edit and delete your own recent messages by id alone
 - Delivery and read receipts
 - Per-instance send queue with configurable rate limits
 
@@ -230,7 +232,7 @@ instance key for instance routes. The complete reference will be published as an
 | `POST` | `/instances/{id}/chats/read` | Mark a chat (or some messages) as read |
 | `POST` | `/instances/{id}/calls/reject` | Reject an incoming call |
 | `GET` `PUT` | `/instances/{id}/settings` | Per-instance options (automatic call rejection) |
-| `POST` | `/instances/{id}/messages/media` | Send image, video, document or audio |
+| `POST` | `/instances/{id}/messages/media` | Send image, video, document, audio or sticker |
 | `POST` | `/instances/{id}/media/download` | Download a received file |
 | `POST` | `/instances/{id}/messages/reaction` | React to a message |
 | `POST` | `/instances/{id}/messages/edit` | Edit the text of a message you sent |
@@ -321,8 +323,8 @@ The response is the decrypted file with its `Content-Type`. WhatsApp keeps media
 time: an old file answers `410 Gone`, so download what you need when it arrives.
 
 To send, use `POST /instances/{id}/messages/media` with `to`, `type` (`image`, `video`,
-`audio` or `document`) and the file in `url` **or** `base64` (a `data:` URL is accepted),
-plus optional `caption`, `fileName`, `mimetype` and `ptt`:
+`audio`, `document` or `sticker`) and the file in `url` **or** `base64` (a `data:` URL is
+accepted), plus optional `caption`, `fileName`, `mimetype` and `ptt`:
 
 ```bash
 curl -X POST https://api.example.com/instances/my-number/messages/media   -H "Authorization: Bearer INSTANCE_KEY" -H "Content-Type: application/json"   -d '{"to": "5511999999999", "type": "document", "url": "https://example.com/invoice.pdf", "caption": "Your invoice"}'
@@ -330,6 +332,8 @@ curl -X POST https://api.example.com/instances/my-number/messages/media   -H "Au
 
 Images must be JPEG or PNG and videos MP4; voice notes (`"ptt": true`) must be OGG/Opus —
 other formats are refused instead of arriving broken on the phone, so send them as a document.
+Stickers must be WebP (static or animated, up to 1 MB; WhatsApp recommends 512×512 and up to
+100 KB, or 500 KB animated) and have no caption; they cannot be posted to channels.
 Media URLs follow the same address rules as webhooks. Files are limited by `MEDIA_MAX_MB`.
 
 ## Reactions
@@ -366,6 +370,11 @@ and ignores later ones.
 `fromMe: true` for your own messages. In a group where your number is an admin, you can also
 delete someone else's message by sending `participant`. WhatsApp limits how old a message can be.
 
+**By id alone** — for messages your number sent in the last 3 days (through the API or typed on
+the phone), `chat` can be left out of edit, delete and reaction: the API remembers which chat
+each of its messages went to — only the id and the chat, never the content — and forgets it
+after 3 days.
+
 Replies, edits and deletes go through the same queue and limits as any other message.
 
 ## Groups
@@ -389,6 +398,20 @@ a group admin, as on the phone.
 - **Photo** — `PUT /instances/{id}/groups/{jid}/photo` with the image in `url` or `base64` (JPEG
   or PNG, at least 192×192). The API crops it to a square from the center and scales it to
   640×640, as WhatsApp shows it. `DELETE` removes the photo.
+
+### Mentions
+
+Add `mentions` to a text or media message sent to a group: `"all"` notifies every member (except
+your number), or a list of phone numbers or LIDs notifies just them. The text does not need to
+contain `@number` — everyone listed is notified, and the phone highlights the ones written in the
+text. Numbers are matched with or without the Brazilian ninth digit; someone who is not in the
+group is refused.
+
+```bash
+curl -X POST https://api.example.com/instances/my-number/messages/text \
+  -H "Authorization: Bearer INSTANCE_KEY" -H "Content-Type: application/json" \
+  -d '{"to": "120363000000000000@g.us", "text": "Meeting in 10 minutes!", "mentions": "all"}'
+```
 
 `group.update` reports changes with only the fields that changed: `name`, `description`,
 `announce`, `locked`, `join`, `leave`, `promote`, `demote`, `inviteReset` (the link itself
@@ -456,6 +479,7 @@ The API cannot answer calls, but it tells you about them. `call.update` carries 
 `group` for a group call.
 
 - **Reject one call** — `POST /instances/{id}/calls/reject` with the `callId` and `from` of the event.
+  `from` can be left out for a call that rang in the last 10 minutes: the API remembers who called.
 - **Reject every call** — `PUT /instances/{id}/settings` with `{"rejectCalls": true,
   "rejectCallMessage": "We do not take calls here — please send a message."}`. Each private call is
   declined as soon as it rings and the message, if set, is sent to the caller through the normal
@@ -558,6 +582,7 @@ and the GDPR (EU).
 - [x] **v0.3** — Groups (create, manage participants, invite links)
 - [x] **v0.4** — Dashboard (English and Portuguese), installer, daily limits and webhook outbox
 - [x] **v0.5** — Typing indicator, mark as read, calls (events and rejection), contact cards, profile and group photos, invite preview, communities and channels
+- [x] **v0.5.1** — Mentions (everyone or a list), stickers, edit/delete/react by message id alone, reject a call by its id
 - [ ] **v0.6** — Cloud API (official) mode behind the same endpoints
 - [ ] **v1.0** — OpenAPI reference, Docker image, production hardening
 

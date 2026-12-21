@@ -55,6 +55,9 @@ func reactionTarget(r Reaction) (chat, sender types.JID, err error) {
 // SendReaction reacts to a message (or removes the reaction) and returns the id of the
 // reaction message. Reactions go through the same queue and limits as any other message.
 func (m *Manager) SendReaction(ctx context.Context, id string, r Reaction) (string, error) {
+	if err := m.fillRef(ctx, id, &r.MessageRef); err != nil { // chat left out: one of ours
+		return "", err
+	}
 	chat, sender, err := reactionTarget(r)
 	if err != nil {
 		return "", err

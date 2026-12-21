@@ -203,6 +203,7 @@ type OutgoingMedia struct {
 	Caption  string // image, video and document
 	PTT      bool   // audio: send as a voice note (needs OGG/Opus)
 	Quote    *Quote // optional: send as a reply
+	Mentions Mentions
 }
 
 // mediaTypes maps an outgoing kind to whatsmeow's upload type.
@@ -211,6 +212,7 @@ var mediaTypes = map[string]whatsmeow.MediaType{
 	"video":    whatsmeow.MediaVideo,
 	"audio":    whatsmeow.MediaAudio,
 	"document": whatsmeow.MediaDocument,
+	"sticker":  whatsmeow.MediaImage, // stickers are uploaded as images
 }
 
 // baseMime returns the mimetype without parameters, lowercase ("audio/ogg; codecs=opus" -> "audio/ogg").
@@ -226,7 +228,7 @@ func baseMime(mt string) string {
 // document, so a wrong type is refused here instead of arriving broken on the phone.
 func prepareOutgoing(out *OutgoingMedia) error {
 	if _, ok := mediaTypes[out.Kind]; !ok {
-		return fmt.Errorf("%w: type must be image, video, audio or document", ErrInvalidMedia)
+		return fmt.Errorf("%w: type must be image, video, audio, document or sticker", ErrInvalidMedia)
 	}
 	if len(out.Data) == 0 {
 		return fmt.Errorf("%w: the file is empty", ErrInvalidMedia)
@@ -250,6 +252,17 @@ func prepareOutgoing(out *OutgoingMedia) error {
 		} else if !strings.HasPrefix(base, "audio/") && base != "application/ogg" {
 			return fmt.Errorf("%w: audio must have an audio/* type (got %q)", ErrInvalidMedia, base)
 		}
+	case "sticker":
+		if len(out.Data) > maxStickerSize {
+			return fmt.Errorf("%w: stickers must be at most 1 MB (WhatsApp recommends 100 KB, or 500 KB animated)", ErrInvalidMedia)
+		}
+		if out.Caption != "" {
+			return fmt.Errorf("%w: stickers have no caption", ErrInvalidMedia)
+		}
+		if _, err := parseWebP(out.Data); err != nil {
+			return err
+		}
+		out.Mimetype = "image/webp"
 	case "document":
 		if base == "" {
 			out.Mimetype = "application/octet-stream"
@@ -279,6 +292,11 @@ func buildMediaMessage(out OutgoingMedia, up whatsmeow.UploadResponse) *waE2E.Me
 	case "audio":
 		return &waE2E.Message{AudioMessage: &waE2E.AudioMessage{Mimetype: mt, PTT: proto.Bool(out.PTT), URL: url, DirectPath: dp,
 			MediaKey: up.MediaKey, FileEncSHA256: up.FileEncSHA256, FileSHA256: up.FileSHA256, FileLength: size}}
+	case "sticker":
+		info, _ := parseWebP(out.Data) // checked in prepareOutgoing
+		return &waE2E.Message{StickerMessage: &waE2E.StickerMessage{Mimetype: mt, URL: url, DirectPath: dp,
+			MediaKey: up.MediaKey, FileEncSHA256: up.FileEncSHA256, FileSHA256: up.FileSHA256, FileLength: size,
+			Width: proto.Uint32(info.width), Height: proto.Uint32(info.height), IsAnimated: proto.Bool(info.animated)}}
 	default:
 		return &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{Caption: caption, Mimetype: mt, FileName: proto.String(out.FileName),
 			Title: proto.String(out.FileName), URL: url, DirectPath: dp,
@@ -306,6 +324,12 @@ func (m *Manager) SendMedia(ctx context.Context, id, to string, out OutgoingMedi
 	ci, err := quoteContext(cli, jid, out.Quote)
 	if err != nil {
 		return Sent{}, err
+	}
+	if ci, err = m.withMentions(ctx, cli, jid, ci, out.Mentions); err != nil {
+		return Sent{}, err
+	}
+	if jid.Server == types.NewsletterServer && out.Kind == "sticker" {
+		return Sent{}, fmt.Errorf("%w: stickers cannot be posted to channels", ErrInvalidMedia)
 	}
 	if jid.Server == types.NewsletterServer {
 		// Channels take unencrypted uploads, referenced by a handle (see newsletterMedia).

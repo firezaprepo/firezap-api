@@ -27,7 +27,7 @@ import (
 )
 
 // Version is the API version reported by the root endpoint.
-const Version = "0.5.0-dev"
+const Version = "0.5.1-dev"
 
 const (
 	maxBody       = 1 << 20 // 1 MB
@@ -330,9 +330,10 @@ func (s *Server) setWebhook(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) sendText(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		To      string     `json:"to"`
-		Text    string     `json:"text"`
-		ReplyTo *replyBody `json:"replyTo"`
+		To       string       `json:"to"`
+		Text     string       `json:"text"`
+		ReplyTo  *replyBody   `json:"replyTo"`
+		Mentions mentionsBody `json:"mentions"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -347,7 +348,7 @@ func (s *Server) sendText(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	sent, err := s.manager.SendText(ctx, r.PathValue("id"), body.To, body.Text, body.ReplyTo.quote())
+	sent, err := s.manager.SendText(ctx, r.PathValue("id"), body.To, body.Text, body.ReplyTo.quote(), instance.Mentions(body.Mentions))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -365,6 +366,27 @@ type refBody struct {
 
 func (b refBody) ref() instance.MessageRef {
 	return instance.MessageRef{Chat: b.Chat, MessageID: strings.TrimSpace(b.MessageID), FromMe: b.FromMe, Participant: b.Participant}
+}
+
+// mentionsBody is "mentions": the string "all" (every member of the group) or a list of the
+// phone numbers or LIDs of members.
+type mentionsBody instance.Mentions
+
+func (b *mentionsBody) UnmarshalJSON(data []byte) error {
+	var all string
+	if err := json.Unmarshal(data, &all); err == nil {
+		if strings.EqualFold(strings.TrimSpace(all), "all") {
+			*b = mentionsBody{All: true}
+			return nil
+		}
+		return errors.New(`mentions must be "all" or a list of numbers`)
+	}
+	var numbers []string
+	if err := json.Unmarshal(data, &numbers); err != nil {
+		return errors.New(`mentions must be "all" or a list of numbers`)
+	}
+	*b = mentionsBody{Numbers: numbers}
+	return nil
 }
 
 // replyBody makes a text or media message a reply ("replyTo").
@@ -468,7 +490,7 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		errors.Is(err, instance.ErrInvalidReaction), errors.Is(err, instance.ErrInvalidMessageRef),
 		errors.Is(err, instance.ErrInvalidGroup), errors.Is(err, instance.ErrOverLimit),
 		errors.Is(err, instance.ErrInvalidPresence), errors.Is(err, instance.ErrInvalidCall),
-		errors.Is(err, instance.ErrInvalidContact):
+		errors.Is(err, instance.ErrInvalidContact), errors.Is(err, instance.ErrInvalidMention):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, instance.ErrNoPhoto):
 		writeError(w, http.StatusNotFound, err.Error())

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -56,21 +57,81 @@ func (m *Manager) SetSettings(ctx context.Context, id string, s Settings) (Setti
 	return s, nil
 }
 
-// RejectCall declines an incoming call. from is "from" of the call.update event.
+// RejectCall declines an incoming call. from is "from" of the call.update event; it may be left
+// empty for a call that rang in the last minutes, whose caller the instance remembers (the
+// offer may come from a LID the caller's app does not know).
 func (m *Manager) RejectCall(ctx context.Context, id, from, callID string) error {
 	callID = strings.TrimSpace(callID)
 	if callID == "" || len(callID) > 128 {
 		return fmt.Errorf("%w: callId is required", ErrInvalidCall)
 	}
-	jid, err := ParseRecipient(from)
+	rt, cli, err := m.connected(id)
 	if err != nil {
 		return err
 	}
-	_, cli, err := m.connected(id)
-	if err != nil {
+	var jid types.JID
+	if strings.TrimSpace(from) == "" {
+		var ok bool
+		if jid, ok = rt.calls.caller(callID, time.Now()); !ok {
+			return fmt.Errorf("%w: from is required — no call with this callId rang in the last %d minutes",
+				ErrInvalidCall, int(callMemory.Minutes()))
+		}
+	} else if jid, err = ParseRecipient(from); err != nil {
 		return err
 	}
 	return cli.RejectCall(ctx, jid, callID)
+}
+
+// callMemory is how long the caller of an offer is remembered; a call rings for about a minute.
+const callMemory = 10 * time.Minute
+
+// maxCallMemory bounds how many offers are remembered per instance.
+const maxCallMemory = 200
+
+// callBook remembers who placed recent calls, so they can be declined by call id alone.
+type callBook struct {
+	mu     sync.Mutex
+	offers map[string]callOffer
+}
+
+type callOffer struct {
+	from types.JID
+	at   time.Time
+}
+
+// add remembers the caller of an offer, forgetting expired ones and, when full, the oldest.
+func (b *callBook) add(callID string, from types.JID, now time.Time) {
+	if callID == "" || from.IsEmpty() {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.offers == nil {
+		b.offers = map[string]callOffer{}
+	}
+	oldest, oldestAt := "", now
+	for id, o := range b.offers {
+		if now.Sub(o.at) > callMemory {
+			delete(b.offers, id)
+		} else if o.at.Before(oldestAt) {
+			oldest, oldestAt = id, o.at
+		}
+	}
+	if _, known := b.offers[callID]; !known && len(b.offers) >= maxCallMemory && oldest != "" {
+		delete(b.offers, oldest)
+	}
+	b.offers[callID] = callOffer{from: from, at: now}
+}
+
+// caller returns who placed a call that rang recently.
+func (b *callBook) caller(callID string, now time.Time) (types.JID, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	o, ok := b.offers[callID]
+	if !ok || now.Sub(o.at) > callMemory {
+		return types.EmptyJID, false
+	}
+	return o.from, true
 }
 
 // isVideoOffer tells whether a call offer is a video call.
@@ -110,6 +171,7 @@ func (m *Manager) handleCall(rt *runtime, evt any) {
 	ctx, lids := context.Background(), lidsOf(cli)
 	switch e := evt.(type) {
 	case *events.CallOffer:
+		rt.calls.add(e.CallID, e.From, time.Now())
 		d := callData(ctx, lids, e.BasicCallMeta, "offer")
 		d["video"] = isVideoOffer(e.Data)
 		reject := settings.RejectCalls && cli != nil && e.GroupJID.IsEmpty()
@@ -121,6 +183,7 @@ func (m *Manager) handleCall(rt *runtime, evt any) {
 		}
 		m.emit(rt, "call.update", d)
 	case *events.CallOfferNotice: // a group call, or a call announced to the other devices
+		rt.calls.add(e.CallID, e.From, time.Now())
 		d := callData(ctx, lids, e.BasicCallMeta, "offer")
 		d["video"] = e.Media == "video"
 		d["isGroup"] = e.Type == "group"

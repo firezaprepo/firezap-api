@@ -77,6 +77,8 @@ Planejados para as primeiras versões:
 - Texto, imagem, vídeo, documento, áudio (inclusive mensagem de voz) e figurinhas
 - Reações, respostas (mensagem citada), editar e apagar
 - Cartão de contato (vCard), "digitando…" e "gravando áudio…", marcar conversa como lida
+- Marcar membros do grupo — todos, ou uma lista — em texto e mídia
+- Editar e apagar as suas mensagens recentes só pelo id
 - Confirmação de entrega e de leitura
 - Fila de envio por instância, com limite de envio configurável
 
@@ -233,7 +235,7 @@ um arquivo OpenAPI.
 | `POST` | `/instances/{id}/chats/read` | Marcar uma conversa (ou algumas mensagens) como lida |
 | `POST` | `/instances/{id}/calls/reject` | Recusar uma ligação recebida |
 | `GET` `PUT` | `/instances/{id}/settings` | Opções da instância (recusa automática de ligações) |
-| `POST` | `/instances/{id}/messages/media` | Enviar imagem, vídeo, documento ou áudio |
+| `POST` | `/instances/{id}/messages/media` | Enviar imagem, vídeo, documento, áudio ou figurinha |
 | `POST` | `/instances/{id}/media/download` | Baixar um arquivo recebido |
 | `POST` | `/instances/{id}/messages/reaction` | Reagir a uma mensagem |
 | `POST` | `/instances/{id}/messages/edit` | Editar o texto de uma mensagem enviada |
@@ -324,7 +326,7 @@ A resposta é o arquivo já decifrado, com o `Content-Type` dele. O WhatsApp gua
 tempo limitado: arquivo antigo responde `410 Gone`, então baixe o que precisar quando chegar.
 
 Para enviar, use `POST /instances/{id}/messages/media` com `to`, `type` (`image`, `video`,
-`audio` ou `document`) e o arquivo em `url` **ou** `base64` (aceita `data:` URL), além de
+`audio`, `document` ou `sticker`) e o arquivo em `url` **ou** `base64` (aceita `data:` URL), além de
 `caption`, `fileName`, `mimetype` e `ptt`, opcionais:
 
 ```bash
@@ -334,7 +336,8 @@ curl -X POST https://api.exemplo.com.br/instances/meu-numero/messages/media   -H
 Imagem precisa ser JPEG ou PNG e vídeo MP4; mensagem de voz (`"ptt": true`) precisa ser
 OGG/Opus — outros formatos são recusados em vez de chegarem quebrados no celular; mande-os como
 documento. URLs de mídia seguem as mesmas regras de endereço do webhook. O tamanho é limitado por
-`MEDIA_MAX_MB`.
+`MEDIA_MAX_MB`. Figurinha precisa ser WebP (estática ou animada, até 1 MB; o WhatsApp recomenda
+512×512 e até 100 KB, ou 500 KB animada), não tem legenda e não pode ser publicada em canal.
 
 ## Reações
 
@@ -372,6 +375,10 @@ depois do envio e ignora as posteriores.
 para apagar a mensagem de outra pessoa informando `participant`. O WhatsApp limita a idade da
 mensagem que pode ser apagada.
 
+**Só pelo id** — para mensagens que o seu número enviou nos últimos 3 dias (pela API ou digitadas
+no celular), o `chat` pode ficar de fora de editar, apagar e reagir: a API lembra para qual
+conversa foi cada mensagem — só o id e a conversa, nunca o conteúdo — e esquece depois de 3 dias.
+
 Respostas, edições e exclusões passam pela mesma fila e pelos mesmos limites das outras mensagens.
 
 ## Grupos
@@ -396,6 +403,20 @@ seja administrador do grupo, como no celular.
 - **Foto** — `PUT /instances/{id}/groups/{jid}/photo` com a imagem em `url` ou `base64` (JPEG
   ou PNG, no mínimo 192×192). A API recorta um quadrado a partir do centro e reduz para 640×640,
   como o WhatsApp mostra. `DELETE` remove a foto.
+
+### Menções
+
+Acrescente `mentions` a uma mensagem de texto ou mídia enviada a um grupo: `"all"` notifica todos
+os membros (menos o seu número), ou uma lista de telefones ou LIDs notifica só esses. O texto não
+precisa ter `@número` — todos da lista são notificados, e o celular destaca os que estiverem
+escritos no texto. O número é encontrado com ou sem o nono dígito; quem não está no grupo é
+recusado.
+
+```bash
+curl -X POST https://api.exemplo.com.br/instances/meu-numero/messages/text \
+  -H "Authorization: Bearer CHAVE_DA_INSTANCIA" -H "Content-Type: application/json" \
+  -d '{"to": "120363000000000000@g.us", "text": "Reunião em 10 minutos!", "mentions": "all"}'
+```
 
 `group.update` informa só os campos que mudaram: `name`, `description`, `announce`, `locked`,
 `join`, `leave`, `promote`, `demote`, `inviteReset` (o link em si nunca é enviado) e
@@ -466,6 +487,7 @@ e `callerPn` (o telefone, quando o WhatsApp informa), `video` na oferta e `group
 grupo.
 
 - **Recusar uma ligação** — `POST /instances/{id}/calls/reject` com o `callId` e o `from` do evento.
+  O `from` pode ficar de fora para uma ligação que tocou nos últimos 10 minutos: a API lembra quem ligou.
 - **Recusar todas** — `PUT /instances/{id}/settings` com `{"rejectCalls": true,
   "rejectCallMessage": "Não atendemos ligações por aqui — mande uma mensagem."}`. Cada ligação
   privada é recusada assim que toca e a mensagem, se houver, vai para quem ligou pela fila e pelos
@@ -569,6 +591,7 @@ software e por cumprir os termos do WhatsApp e as leis de privacidade, como a LG
 - [x] **v0.3** — Grupos (criar, gerenciar participantes, links de convite)
 - [x] **v0.4** — Painel (inglês e português), instalador, limites diários e caixa de saída de webhooks
 - [x] **v0.5** — Digitando, marcar como lida, ligações (eventos e recusa), cartão de contato, foto de perfil e de grupo, prévia de convite, comunidades e canais
+- [x] **v0.5.1** — Menções (todos ou uma lista), figurinhas, editar/apagar/reagir só pelo id da mensagem, recusar ligação pelo id
 - [ ] **v0.6** — Modo Cloud API (oficial) nos mesmos endpoints
 - [ ] **v1.0** — Referência OpenAPI, imagem Docker, ajustes para produção
 
