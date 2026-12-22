@@ -103,6 +103,8 @@ type runtime struct {
 	unread   unreadBook    // received messages not marked as read yet (presence.go)
 	photos   photoBook     // profile photo lookups (photo.go)
 	calls    callBook      // recent call offers, to decline them by id (calls.go)
+
+	labelCheck atomic.Bool // the labels were checked (and synced if needed) on this connection (labels.go)
 }
 
 // Manager owns every instance.
@@ -116,6 +118,7 @@ type Manager struct {
 	daily     DailyLimits
 	pace      pacingStore
 	sent      sentStore
+	labels    labelStore
 
 	mu        sync.RWMutex
 	instances map[string]*runtime
@@ -129,7 +132,7 @@ func NewManager(st *store.Store, container *sqlstore.Container, hooks *webhook.D
 		limits: limits, daily: daily, instances: map[string]*runtime{},
 	}
 	if st != nil {
-		m.pace, m.sent = st, st
+		m.pace, m.sent, m.labels = st, st, st
 	}
 	return m
 }
@@ -426,6 +429,7 @@ func (m *Manager) Logout(ctx context.Context, id string) error {
 	if err := m.store.SetDevice(ctx, id, ""); err != nil {
 		return err
 	}
+	m.forgetLabels(id)
 	m.emit(rt, "connection.update", map[string]any{"status": StatusLoggedOut})
 	return nil
 }
@@ -662,6 +666,8 @@ func (m *Manager) Shutdown() {
 
 func (m *Manager) newClient(rt *runtime, device *wastore.Device) *whatsmeow.Client {
 	cli := whatsmeow.NewClient(device, m.waLog.Sub(rt.rec.ID))
+	// Labels come only from app state events, including the ones of the first (full) sync.
+	cli.EmitAppStateEventsOnFullSync = true
 	cli.AddEventHandler(func(evt any) { m.handle(rt, cli, evt) })
 	return cli
 }
@@ -696,7 +702,10 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 	switch e := evt.(type) {
 	case *events.CallOffer, *events.CallOfferNotice, *events.CallAccept, *events.CallReject, *events.CallTerminate:
 		m.handleCall(rt, evt)
+	case *events.LabelEdit, *events.LabelAssociationChat, *events.LabelAssociationMessage, *events.AppStateSyncComplete:
+		m.handleLabel(rt, cli, evt)
 	case *events.PairSuccess:
+		m.forgetLabels(rt.rec.ID) // a new number: the labels of the previous one do not apply
 		if err := m.store.SetDevice(context.Background(), rt.rec.ID, e.ID.String()); err != nil {
 			m.log.Error("pair: could not save the linked device", "instance", rt.rec.ID, "error", err)
 		}
@@ -707,6 +716,7 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		m.log.Info("instance linked", "instance", rt.rec.ID, "phone", e.ID.User)
 	case *events.Connected:
 		m.setStatus(rt, StatusConnected)
+		m.maybeSyncLabels(rt, cli)
 	case *events.Disconnected:
 		// whatsmeow reconnects by itself; the status is updated again on Connected.
 		m.setStatus(rt, StatusDisconnected)
@@ -719,6 +729,7 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		rt.client = nil
 		rt.mu.Unlock()
 		_ = m.store.SetDevice(context.Background(), rt.rec.ID, "")
+		m.forgetLabels(rt.rec.ID)
 		rt.limMu.Lock()
 		rt.linked = nil
 		rt.limMu.Unlock()

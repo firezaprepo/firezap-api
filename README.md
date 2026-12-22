@@ -95,6 +95,9 @@ Planned for the first releases:
 - Profile photos of contacts, groups and channels
 - Incoming call events, reject calls by request or automatically, with an optional message
 
+**WhatsApp Business labels**
+- List, create, rename, recolor and delete labels; label chats and messages; changes made on the phone arrive as events
+
 **Integrations**
 - Webhooks for every event, with signature verification and an outbox: nothing is lost when the server restarts or the receiver is down, and events that give up can be sent again
 - A global webhook that receives the events of every instance, and a live event monitor (Server-Sent Events) that works even without a webhook
@@ -245,6 +248,12 @@ OpenAPI 3.1 file at `/docs/openapi.json`.
 | `POST` | `/instances/{id}/chats/read` | Mark a chat (or some messages) as read |
 | `POST` | `/instances/{id}/calls/reject` | Reject an incoming call |
 | `GET` `PUT` | `/instances/{id}/settings` | Per-instance options (automatic call rejection) |
+| `GET` `POST` | `/instances/{id}/labels` | List or create WhatsApp Business labels |
+| `PUT` `DELETE` | `/instances/{id}/labels/{labelId}` | Rename/recolor or delete a label |
+| `GET` `POST` | `/instances/{id}/labels/{labelId}/chats` | Chats with a label; label or unlabel a chat |
+| `POST` | `/instances/{id}/labels/{labelId}/messages` | Label or unlabel a message |
+| `GET` | `/instances/{id}/chats/{jid}/labels` | Labels of a chat |
+| `POST` | `/instances/{id}/labels/sync` | Read every label again from WhatsApp |
 | `POST` | `/instances/{id}/messages/media` | Send image, video, document, audio or sticker |
 | `POST` | `/instances/{id}/media/download` | Download a received file |
 | `POST` | `/instances/{id}/messages/reaction` | React to a message |
@@ -611,7 +620,8 @@ HTTP). Add it to an MCP client with an API key:
 ```
 
 Tools: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete_message`,
-`check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `get_instance` and,
+`check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `list_labels`,
+`get_chat_labels`, `label_chat`, `get_instance` and,
 with the admin key, `list_instances` (every other tool then takes an `instance` argument). Each
 tool runs the same REST route, so the same validation and sending limits apply. Prefer an
 instance key, or better a limited key: the agent then reaches only that number, and with a limited
@@ -662,7 +672,8 @@ version, install with `--version X.Y.Z` (or set `FZ_VERSION` in `.env`).
 - [x] **v0.6** — New dashboard, device name on the phone, video notes, live locations, polls, events and group invites
 - [x] **v0.7** — Documentation page at `/docs/` with the OpenAPI 3.1 reference, global webhook, live event monitor, MCP server, waiting for the database at start
 - [x] **v0.8** — Limited keys (read or send, optionally some chats), `GET /instances/{id}/webhook`, partial settings updates, `PUBLIC_URL` in use
-- [ ] **v0.9** — Cloud API (official) mode behind the same endpoints
+- [x] **v0.9** — WhatsApp Business labels (list, create, edit, delete, label chats and messages, events)
+- [ ] **v0.10** — Cloud API (official) mode behind the same endpoints
 - [ ] **v1.0** — Production hardening
 
 Ideas and priorities are discussed in [Issues](https://github.com/firezaprepo/firezap-api/issues).

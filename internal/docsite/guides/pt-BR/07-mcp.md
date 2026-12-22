@@ -77,6 +77,9 @@ Use HTTPS: a chave vai em toda requisição.
 | `send_presence` | `to`, `state` (`composing`, `recording`, `paused`) | `POST /instances/{id}/chats/presence` |
 | `list_groups` | | `GET /instances/{id}/groups` |
 | `get_group` | `jid` | `GET /instances/{id}/groups/{jid}` |
+| `list_labels` | | `GET /instances/{id}/labels` |
+| `get_chat_labels` | `jid` | `GET /instances/{id}/chats/{jid}/labels` |
+| `label_chat` | `labelId`, `chat`, `labeled`? | `POST /instances/{id}/labels/{labelId}/chats` |
 
 `?` marca argumento opcional. Com a chave de admin, acrescente `instance` (o id da instância) em
 todas as ferramentas, menos `list_instances`. Os argumentos significam o mesmo que os campos da

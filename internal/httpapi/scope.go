@@ -46,15 +46,20 @@ var routeAccess = map[string]string{
 	"GET /instances/{id}/newsletters":              "read",
 	"POST /instances/{id}/media/download":          "read",
 	"GET /instances/{id}/events":                   "read",
+	"GET /instances/{id}/labels":                   "read",
+	"GET /instances/{id}/labels/{labelId}/chats":   "read",
+	"GET /instances/{id}/chats/{jid}/labels":       "read",
 
-	"POST /instances/{id}/messages/text":     "send",
-	"POST /instances/{id}/messages/media":    "send",
-	"POST /instances/{id}/messages/reaction": "send",
-	"POST /instances/{id}/messages/edit":     "send",
-	"POST /instances/{id}/messages/delete":   "send",
-	"POST /instances/{id}/messages/contact":  "send",
-	"POST /instances/{id}/chats/presence":    "send",
-	"POST /instances/{id}/chats/read":        "send",
+	"POST /instances/{id}/messages/text":             "send",
+	"POST /instances/{id}/messages/media":            "send",
+	"POST /instances/{id}/messages/reaction":         "send",
+	"POST /instances/{id}/messages/edit":             "send",
+	"POST /instances/{id}/messages/delete":           "send",
+	"POST /instances/{id}/messages/contact":          "send",
+	"POST /instances/{id}/chats/presence":            "send",
+	"POST /instances/{id}/chats/read":                "send",
+	"POST /instances/{id}/labels/{labelId}/chats":    "send",
+	"POST /instances/{id}/labels/{labelId}/messages": "send",
 }
 
 // chatBlind are read routes about every chat at once that cannot be narrowed to some chats: a

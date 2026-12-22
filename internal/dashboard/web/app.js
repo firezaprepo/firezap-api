@@ -445,6 +445,9 @@ function renderDetail(id) {
           el("button", { onclick: () => webhookDialog(i) }, t("setWebhook")),
           el("a", { class: "button-link", href: "#/events/" + encodeURIComponent(i.id) }, t("liveEvents")),
           w.failed ? el("button", { onclick: () => failuresDialog(i) }, t("whSee")) : null)),
+      section(t("labels"),
+        el("p", { class: "muted small" }, t("labelsHelp")),
+        el("div", { class: "actions" }, el("button", { onclick: () => labelsDialog(i) }, t("seeLabels")))),
       section(t("calls"), facts(
         t("rejectCalls"), st.rejectCalls ? t("yes") : t("no"),
         t("rejectCallMessage"), st.rejectCallMessage || t("none")),
@@ -798,6 +801,50 @@ async function keysDialog(i) {
     el("div", { class: "row" },
       el("button", { class: "primary", onclick: () => newKeyDialog(i) }, t("newScopedKey")),
       el("button", { onclick: closeDialog }, t("done"))));
+}
+
+// WhatsApp Business labels: the API's copy, kept up to date by the label events.
+async function labelsDialog(i) {
+  let data;
+  try { data = await api("GET", inst(i.id) + "/labels"); } catch (e) { toast(e.message); return; }
+  const labels = (data && data.labels) || [];
+  const connected = i.status === "connected";
+  const remove = async (l) => {
+    if (!window.confirm(t("labelConfirmDelete", { name: l.name }))) return;
+    try { await api("DELETE", inst(i.id) + "/labels/" + encodeURIComponent(l.id)); toast(t("labelDeleted")); labelsDialog(i); } catch (e) { toast(e.message); }
+  };
+  const sync = async (b) => {
+    b.disabled = true;
+    try { await api("POST", inst(i.id) + "/labels/sync"); toast(t("labelsSynced")); labelsDialog(i); } catch (e) { toast(e.message); b.disabled = false; }
+  };
+  const syncBtn = el("button", { onclick: () => sync(syncBtn) }, t("labelsSync"));
+  openDialog(t("labelsTitle", { id: i.id }),
+    el("p", { class: "muted small" }, data.syncedAt ? t("labelsSyncedAt", { t: new Date(data.syncedAt).toLocaleString(lang) }) : t("labelsNotSynced")),
+    labels.length ? el("ul", { class: "failures" }, ...labels.map((l) =>
+      el("li", {},
+        el("div", { class: "row tight" },
+          el("strong", { class: "grow" }, l.name || "—"),
+          el("span", { class: "badge" }, t("labelColor", { n: l.color })),
+          el("span", { class: "muted small" }, t("labelChats", { n: l.chats })),
+          connected && data.syncedAt ? el("button", { class: "small-btn danger", onclick: () => remove(l) }, t("remove")) : null),
+        l.type ? el("div", { class: "muted small" }, l.type) : null))) : el("p", {}, t("noLabels")),
+    el("div", { class: "row" },
+      connected && data.syncedAt ? el("button", { class: "primary", onclick: () => newLabelDialog(i) }, t("newLabel")) : null,
+      connected ? syncBtn : null,
+      el("button", { onclick: closeDialog }, t("done"))));
+}
+
+function newLabelDialog(i) {
+  const name = el("input", { id: "f-label-name", required: true, maxlength: "100", autocomplete: "off" });
+  const color = el("select", { id: "f-label-color" }, ...Array.from({ length: 20 }, (_, n) => el("option", { value: String(n) }, t("labelColor", { n }))));
+  openDialog(t("newLabel"), form([
+    field("f-label-name", t("labelName"), name),
+    field("f-label-color", t("labelColorField"), color, t("labelColorHelp")),
+  ], t("create"), async () => {
+    await api("POST", inst(i.id) + "/labels", { name: name.value.trim(), color: Number(color.value) });
+    toast(t("labelCreated"));
+    labelsDialog(i);
+  }));
 }
 
 // Numbers as the privacy setting shows them; group JIDs as they are.

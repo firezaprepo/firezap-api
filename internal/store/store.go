@@ -63,7 +63,7 @@ ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS linked_at TIMESTAMPTZ;
 UPDATE fz_instances SET linked_at = created_at WHERE device_jid IS NOT NULL AND linked_at IS NULL;
 ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS reject_calls BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS reject_call_message TEXT NOT NULL DEFAULT '';
-` + pacingSchema + outboxSchema + sentSchema + keysSchema
+` + pacingSchema + outboxSchema + sentSchema + keysSchema + labelsSchema
 
 // Migrate creates the tables this package needs. It is safe to run on every start.
 func (s *Store) Migrate(ctx context.Context) error {

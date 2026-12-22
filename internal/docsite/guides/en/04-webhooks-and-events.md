@@ -45,6 +45,9 @@ Request headers: `Content-Type: application/json`, `User-Agent: FireZAP-API-Webh
 | `group.update` | A group's name, description, settings or members changed, or the number joined a group. |
 | `call.update` | A call rang, was accepted, rejected or ended. |
 | `send.paused` | Sending was paused after failed sends in a row. |
+| `label.update` | A WhatsApp Business label was created, renamed, recolored or deleted. |
+| `label.chat` | A chat got or lost a label. |
+| `label.message` | A message got or lost a label. |
 
 The full schema of each `data` is under **Webhook events** in the menu. A summary:
 
@@ -141,6 +144,16 @@ it). `group` is set for group calls. The API cannot answer calls. Decline one wi
 ```
 
 See [Sending limits](06-sending-limits.md).
+
+### label.update, label.chat, label.message
+
+```json
+{ "labelId": "5", "name": "VIP", "color": 7, "deleted": false }
+{ "labelId": "5", "chat": "123456789012345@lid", "chatPn": "5511900000001@s.whatsapp.net", "labeled": true }
+{ "labelId": "5", "chat": "5511900000001@s.whatsapp.net", "messageId": "3EB0C767D26A1D8E2F9B", "labeled": true }
+```
+
+See [Labels](12-labels.md).
 
 ## Verifying the signature
 

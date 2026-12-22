@@ -46,6 +46,9 @@ Cabeçalhos da requisição: `Content-Type: application/json`, `User-Agent: Fire
 | `group.update` | Mudou o nome, a descrição, as configurações ou os membros de um grupo, ou o número entrou num grupo. |
 | `call.update` | Uma chamada tocou, foi aceita, recusada ou encerrada. |
 | `send.paused` | O envio foi pausado depois de várias falhas seguidas. |
+| `label.update` | Uma etiqueta do WhatsApp Business foi criada, renomeada, mudou de cor ou foi apagada. |
+| `label.chat` | Uma conversa ganhou ou perdeu uma etiqueta. |
+| `label.message` | Uma mensagem ganhou ou perdeu uma etiqueta. |
 
 O esquema completo de cada `data` está em **Eventos de webhook**, no menu. Um resumo:
 
@@ -142,6 +145,16 @@ informa). `group` aparece em chamada de grupo. A API não atende chamadas. Recus
 ```
 
 Veja [Limites de envio](06-sending-limits.md).
+
+### label.update, label.chat, label.message
+
+```json
+{ "labelId": "5", "name": "VIP", "color": 7, "deleted": false }
+{ "labelId": "5", "chat": "123456789012345@lid", "chatPn": "5511900000001@s.whatsapp.net", "labeled": true }
+{ "labelId": "5", "chat": "5511900000001@s.whatsapp.net", "messageId": "3EB0C767D26A1D8E2F9B", "labeled": true }
+```
+
+Veja [Etiquetas](12-labels.md).
 
 ## Conferindo a assinatura
 

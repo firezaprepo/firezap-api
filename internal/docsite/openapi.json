@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FireZAP API",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "summary": "Open-source, self-hosted WhatsApp HTTP API.",
     "description": "Connect WhatsApp numbers (instances) to your own systems: send and receive messages, groups, communities, channels, webhooks, a live event monitor and an MCP server. Requests and answers are JSON unless noted. Authentication: `Authorization: Bearer <key>` with the admin key (`FZ_ADMIN_KEY`) or an instance key.",
     "license": {
@@ -40,6 +40,10 @@
     {
       "name": "Contacts & chats",
       "description": "Number checks, profile photos, typing indicator, read receipts and calls."
+    },
+    {
+      "name": "Labels (WhatsApp Business)",
+      "description": "WhatsApp Business labels: list, create, rename, recolor and delete them, and put them on chats and messages. The API keeps a copy that follows every change made on the phone; label changes need the copy to be complete (see the Labels guide)."
     },
     {
       "name": "Settings",
@@ -98,7 +102,7 @@
                 },
                 "example": {
                   "name": "FireZAP API",
-                  "version": "0.8.0",
+                  "version": "0.9.0",
                   "url": "https://api.example.com",
                   "docs": "https://api.example.com/docs/"
                 }
@@ -4146,6 +4150,652 @@
           }
         }
       }
+    },
+    "/instances/{id}/labels": {
+      "get": {
+        "operationId": "listLabels",
+        "tags": [
+          "Labels (WhatsApp Business)"
+        ],
+        "summary": "List the labels",
+        "description": "The labels of this number, from the API's copy: it answers while the number is offline too. `syncedAt` is `null` until the first full read from WhatsApp has finished.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
+        "x-auth": "instance",
+        "x-scope": "read",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The labels.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelList"
+                },
+                "example": {
+                  "labels": [
+                    {
+                      "id": "1",
+                      "name": "New customer",
+                      "color": 0,
+                      "type": "predefined",
+                      "predefinedId": 1,
+                      "chats": 12,
+                      "updatedAt": "2026-12-22T12:00:00Z"
+                    },
+                    {
+                      "id": "5",
+                      "name": "VIP",
+                      "color": 7,
+                      "chats": 3,
+                      "updatedAt": "2026-12-22T12:05:00Z"
+                    }
+                  ],
+                  "syncedAt": "2026-12-22T11:58:40Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createLabel",
+        "tags": [
+          "Labels (WhatsApp Business)"
+        ],
+        "summary": "Create a label",
+        "description": "Creates a label on the account, as the phone does; it appears on the phone and on the other linked devices.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                },
+                "example": {
+                  "id": "6",
+                  "name": "Waiting for payment",
+                  "color": 3,
+                  "chats": 0,
+                  "updatedAt": "2026-12-22T12:10:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/LabelsSyncing"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelRequest"
+              },
+              "example": {
+                "name": "Waiting for payment",
+                "color": 3
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/labels/sync": {
+      "post": {
+        "operationId": "syncLabels",
+        "tags": [
+          "Labels (WhatsApp Business)"
+        ],
+        "summary": "Read the labels again",
+        "description": "Reads every label and labeled chat again from WhatsApp and replaces the API's copy. The API does this by itself once for a number linked before it kept labels; use this route if the copy ever looks wrong. It reads the account's whole app state, so do not call it often.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The labels after the sync.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelList"
+                },
+                "example": {
+                  "labels": [
+                    {
+                      "id": "1",
+                      "name": "New customer",
+                      "color": 0,
+                      "type": "predefined",
+                      "predefinedId": 1,
+                      "chats": 12,
+                      "updatedAt": "2026-12-22T12:00:00Z"
+                    },
+                    {
+                      "id": "5",
+                      "name": "VIP",
+                      "color": 7,
+                      "chats": 3,
+                      "updatedAt": "2026-12-22T12:05:00Z"
+                    }
+                  ],
+                  "syncedAt": "2026-12-22T11:58:40Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/labels/{labelId}": {
+      "put": {
+        "operationId": "editLabel",
+        "tags": [
+          "Labels (WhatsApp Business)"
+        ],
+        "summary": "Rename or recolor a label",
+        "description": "Changes only the fields sent. A label WhatsApp created (`predefinedId`) keeps that link.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "labelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "5"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The label now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/LabelNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/LabelsSyncing"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelRequest"
+              },
+              "example": {
+                "name": "VIP customer"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteLabel",
+        "tags": [
+          "Labels (WhatsApp Business)"
+        ],
+        "summary": "Delete a label",
+        "description": "Deletes the label from the account and takes it off every chat and message.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "labelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "5"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "deleted": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/LabelNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/LabelsSyncing"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/labels/{labelId}/chats": {
+      "get": {
+        "operationId": "labelChats",
+        "tags": [
+          "Labels (WhatsApp Business)"
+        ],
+        "summary": "Chats with a label",
+        "description": "The chats that carry the label, most recently labeled first. A limited key restricted to some chats sees only those.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
+        "x-auth": "instance",
+        "x-scope": "read",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "labelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "5"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chats.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "chats": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LabeledChat"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "chats": [
+                    {
+                      "chat": "123456789012345@lid",
+                      "chatPn": "5511900000001@s.whatsapp.net"
+                    },
+                    {
+                      "chat": "120363000000000001@g.us"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/LabelNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      },
+      "post": {
+        "operationId": "labelChat",
+        "tags": [
+          "Labels (WhatsApp Business)"
+        ],
+        "summary": "Label a chat",
+        "description": "Puts the label on a chat, or takes it off with `\"labeled\": false`. A phone number is matched to the account WhatsApp has (ninth digit) and, once the account's chats moved to LIDs, labeled under its LID, as the phone does.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "x-auth": "instance",
+        "x-scope": "send",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "labelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "5"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelChatResult"
+                },
+                "example": {
+                  "labelId": "5",
+                  "chat": "123456789012345@lid",
+                  "chatPn": "5511900000001@s.whatsapp.net",
+                  "labeled": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/LabelNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/LabelsSyncing"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelChatRequest"
+              },
+              "example": {
+                "chat": "5511900000001"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/labels/{labelId}/messages": {
+      "post": {
+        "operationId": "labelMessage",
+        "tags": [
+          "Labels (WhatsApp Business)"
+        ],
+        "summary": "Label a message",
+        "description": "Puts the label on one message, or takes it off with `\"labeled\": false`. `messageId` and `chat` are the ones of the `message.received` event.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "x-auth": "instance",
+        "x-scope": "send",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "labelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "5"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelChatResult"
+                },
+                "example": {
+                  "labelId": "5",
+                  "chat": "5511900000001@s.whatsapp.net",
+                  "messageId": "3EB0C767D26A1D8E2F9B",
+                  "labeled": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/LabelNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/LabelsSyncing"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelMessageRequest"
+              },
+              "example": {
+                "chat": "5511900000001",
+                "messageId": "3EB0C767D26A1D8E2F9B"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instances/{id}/chats/{jid}/labels": {
+      "get": {
+        "operationId": "chatLabels",
+        "tags": [
+          "Labels (WhatsApp Business)"
+        ],
+        "summary": "Labels of a chat",
+        "description": "The labels on one chat. A phone number matches with and without the Brazilian ninth digit and under its LID.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
+        "x-auth": "instance",
+        "x-scope": "read",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "jid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Phone number, group JID or LID.",
+            "example": "5511900000001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The labels.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "labels": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Label"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "labels": [
+                    {
+                      "id": "5",
+                      "name": "VIP",
+                      "color": 7,
+                      "chats": 3,
+                      "updatedAt": "2026-12-22T12:05:00Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -4467,6 +5117,165 @@
                   "failures": 5,
                   "until": "2026-12-22T14:20:00Z",
                   "lastError": "this number is not on WhatsApp: +5511900000099 (checked with and without the ninth digit)"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "label.update": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "label.update",
+        "operationId": "event_label_update",
+        "description": "Sent to the instance webhook and to the global webhook, and shown in the event monitor. `data` is `LabelUpdateData`. Changes that only repeat what the API already knew (the first sync after linking) are stored, not sent.",
+        "x-data-schema": "LabelUpdateData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "label.update"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/LabelUpdateData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "7a2d4c6e8f0a1b3c5d7e9f01",
+                "event": "label.update",
+                "instance": "my-number",
+                "timestamp": "2026-12-22T14:03:11Z",
+                "data": {
+                  "labelId": "5",
+                  "name": "VIP",
+                  "color": 7,
+                  "deleted": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "label.chat": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "label.chat",
+        "operationId": "event_label_chat",
+        "description": "Sent to the instance webhook and to the global webhook, and shown in the event monitor. `data` is `LabelChatData`. Changes that only repeat what the API already knew (the first sync after linking) are stored, not sent.",
+        "x-data-schema": "LabelChatData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "label.chat"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/LabelChatData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "7a2d4c6e8f0a1b3c5d7e9f01",
+                "event": "label.chat",
+                "instance": "my-number",
+                "timestamp": "2026-12-22T14:03:11Z",
+                "data": {
+                  "labelId": "5",
+                  "chat": "123456789012345@lid",
+                  "chatPn": "5511900000001@s.whatsapp.net",
+                  "labeled": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "label.message": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "label.message",
+        "operationId": "event_label_message",
+        "description": "Sent to the instance webhook and to the global webhook, and shown in the event monitor. `data` is `LabelMessageData`. Changes that only repeat what the API already knew (the first sync after linking) are stored, not sent.",
+        "x-data-schema": "LabelMessageData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "label.message"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/LabelMessageData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "7a2d4c6e8f0a1b3c5d7e9f01",
+                "event": "label.message",
+                "instance": "my-number",
+                "timestamp": "2026-12-22T14:03:11Z",
+                "data": {
+                  "labelId": "5",
+                  "chat": "5511900000001@s.whatsapp.net",
+                  "messageId": "3EB0C767D26A1D8E2F9B",
+                  "labeled": true
                 }
               }
             }
@@ -5985,7 +6794,10 @@
           "message.status",
           "group.update",
           "call.update",
-          "send.paused"
+          "send.paused",
+          "label.update",
+          "label.chat",
+          "label.message"
         ]
       },
       "Event": {
@@ -6556,6 +7368,244 @@
             "description": "Events that gave up (see the failures routes)."
           }
         }
+      },
+      "Label": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "chats",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "WhatsApp's id of the label (a number, as text).",
+            "example": "5"
+          },
+          "name": {
+            "type": "string",
+            "example": "VIP"
+          },
+          "color": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19,
+            "description": "One of the 20 colors of WhatsApp Business, by position (0 to 19)."
+          },
+          "type": {
+            "type": "string",
+            "description": "WhatsApp's kind of list when it is not a plain label: `predefined` (the labels WhatsApp Business starts with), `custom`, and on personal accounts the chat lists (`unread`, `groups`, `favorites`…).",
+            "example": "predefined"
+          },
+          "predefinedId": {
+            "type": "integer",
+            "description": "Set on the labels WhatsApp Business creates by itself."
+          },
+          "chats": {
+            "type": "integer",
+            "description": "How many chats carry it."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LabelList": {
+        "type": "object",
+        "required": [
+          "labels",
+          "syncedAt"
+        ],
+        "properties": {
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            }
+          },
+          "syncedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When every label was last read from WhatsApp; `null` while the first sync has not finished (then the list may be incomplete and label changes answer `409`)."
+          }
+        }
+      },
+      "LabelRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "color": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19
+          }
+        }
+      },
+      "LabelChatRequest": {
+        "type": "object",
+        "required": [
+          "chat"
+        ],
+        "properties": {
+          "chat": {
+            "type": "string",
+            "description": "Phone number (with or without the Brazilian ninth digit), group JID or LID."
+          },
+          "labeled": {
+            "type": "boolean",
+            "default": true,
+            "description": "`false` takes the label off."
+          }
+        }
+      },
+      "LabelMessageRequest": {
+        "type": "object",
+        "required": [
+          "chat",
+          "messageId"
+        ],
+        "properties": {
+          "chat": {
+            "type": "string",
+            "description": "Chat of the message: phone number, group JID or LID."
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "labeled": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "LabeledChat": {
+        "type": "object",
+        "required": [
+          "chat"
+        ],
+        "properties": {
+          "chat": {
+            "type": "string",
+            "description": "The chat as WhatsApp keeps it in the labels: a LID once the account's chats moved to LIDs, else the phone-number JID; or a group JID."
+          },
+          "chatPn": {
+            "type": "string",
+            "description": "Phone-number JID, when `chat` is a LID and WhatsApp told the pair."
+          }
+        }
+      },
+      "LabelChatResult": {
+        "type": "object",
+        "required": [
+          "labelId",
+          "chat",
+          "labeled"
+        ],
+        "properties": {
+          "labelId": {
+            "type": "string"
+          },
+          "chat": {
+            "type": "string"
+          },
+          "chatPn": {
+            "type": "string"
+          },
+          "labeled": {
+            "type": "boolean"
+          },
+          "messageId": {
+            "type": "string"
+          }
+        }
+      },
+      "LabelUpdateData": {
+        "type": "object",
+        "required": [
+          "labelId",
+          "name",
+          "color",
+          "deleted"
+        ],
+        "description": "A label was created, renamed, recolored or deleted, on the phone, another linked device or through the API.",
+        "properties": {
+          "labelId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "integer"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string",
+            "description": "As in `Label`."
+          }
+        }
+      },
+      "LabelChatData": {
+        "type": "object",
+        "required": [
+          "labelId",
+          "chat",
+          "labeled"
+        ],
+        "description": "A chat got (`labeled: true`) or lost a label.",
+        "properties": {
+          "labelId": {
+            "type": "string"
+          },
+          "chat": {
+            "type": "string"
+          },
+          "chatPn": {
+            "type": "string",
+            "description": "Phone-number JID when `chat` is a LID."
+          },
+          "labeled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LabelMessageData": {
+        "type": "object",
+        "required": [
+          "labelId",
+          "chat",
+          "messageId",
+          "labeled"
+        ],
+        "description": "A message got or lost a label.",
+        "properties": {
+          "labelId": {
+            "type": "string"
+          },
+          "chat": {
+            "type": "string"
+          },
+          "chatPn": {
+            "type": "string"
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "labeled": {
+            "type": "boolean"
+          }
+        }
       }
     },
     "responses": {
@@ -6746,6 +7796,40 @@
             },
             "example": {
               "error": "this key cannot reach this chat"
+            }
+          }
+        }
+      },
+      "LabelsSyncing": {
+        "description": "The labels of this number are still being read from WhatsApp (the first sync after connecting). Nothing was changed: try again after `retryAfter` seconds.",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/RateLimitError"
+            },
+            "example": {
+              "error": "the labels of this number are still being synced: try again in a minute",
+              "retryAfter": 60
+            }
+          }
+        }
+      },
+      "LabelNotFound": {
+        "description": "The instance or the label does not exist.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "label not found"
             }
           }
         }

@@ -12,6 +12,17 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.9.0 — 22/12/2026
+
+### Novidades
+
+- Etiquetas do WhatsApp Business: listar, criar, renomear, trocar a cor e apagar, e etiquetar
+  conversas e mensagens; as alterações aparecem no celular e nos outros aparelhos conectados. A
+  API guarda uma cópia das etiquetas, atualizada a cada alteração. Veja [Etiquetas](12-labels.md).
+- Eventos `label.update`, `label.chat` e `label.message`.
+- Ferramentas MCP `list_labels`, `get_chat_labels` e `label_chat`.
+- Painel: as etiquetas de cada número na página da instância.
+
 ## 0.8.0 — 22/12/2026
 
 ### Novidades

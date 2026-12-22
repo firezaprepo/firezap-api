@@ -5,6 +5,21 @@ while the version is 0.x, a minor version may change the API. Each version is a 
 (`vX.Y.Z`), a [GitHub release](https://github.com/firezaprepo/firezap-api/releases) and a Docker
 image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
+## [0.9.0] - 2026-12-22
+
+### Added
+- WhatsApp Business labels: `GET`/`POST /instances/{id}/labels`, `PUT`/`DELETE
+  /instances/{id}/labels/{labelId}`, `GET`/`POST /instances/{id}/labels/{labelId}/chats`,
+  `POST /instances/{id}/labels/{labelId}/messages`, `GET /instances/{id}/chats/{jid}/labels` and
+  `POST /instances/{id}/labels/sync`. Changes appear on the phone and on the other linked devices.
+  The API keeps a copy of the labels, read in full after linking (or once, about a minute after
+  connecting, for numbers linked before) and kept up to date by every change.
+- Events `label.update`, `label.chat` and `label.message` for changes made on the phone, on other
+  devices or through the API.
+- MCP tools `list_labels`, `get_chat_labels` and `label_chat`.
+- Dashboard: the labels of each number on the instance page, with create, delete and read again.
+- Documentation: a Labels guide.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added
@@ -153,6 +168,7 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - `chatType` in `message.received`; `senderPn`/`chatPn` with the phone number when WhatsApp uses a
   LID; webhook address policy against SSRF.
 
+[0.9.0]: https://github.com/firezaprepo/firezap-api/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/firezaprepo/firezap-api/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/firezaprepo/firezap-api/compare/v0.6.3...v0.7.0
 [0.6.3]: https://github.com/firezaprepo/firezap-api/compare/v0.6.2...v0.6.3

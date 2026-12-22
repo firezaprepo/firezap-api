@@ -29,7 +29,7 @@ import (
 )
 
 // Version is the API version reported by the root endpoint.
-const Version = "0.8.0"
+const Version = "0.9.0"
 
 // whatsappRetryAfter is the wait, in seconds, suggested when WhatsApp itself rate limits.
 const whatsappRetryAfter = 60
@@ -116,6 +116,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /instances/{id}/keys", s.inst(s.listKeys))
 	mux.HandleFunc("POST /instances/{id}/keys", s.inst(s.createKey))
 	mux.HandleFunc("DELETE /instances/{id}/keys/{keyId}", s.inst(s.deleteKey))
+	mux.HandleFunc("GET /instances/{id}/labels", s.inst(s.listLabels))
+	mux.HandleFunc("POST /instances/{id}/labels", s.inst(s.createLabel))
+	mux.HandleFunc("POST /instances/{id}/labels/sync", s.inst(s.syncLabels))
+	mux.HandleFunc("PUT /instances/{id}/labels/{labelId}", s.inst(s.editLabel))
+	mux.HandleFunc("DELETE /instances/{id}/labels/{labelId}", s.inst(s.deleteLabel))
+	mux.HandleFunc("GET /instances/{id}/labels/{labelId}/chats", s.inst(s.labelChats))
+	mux.HandleFunc("POST /instances/{id}/labels/{labelId}/chats", s.inst(s.labelChat))
+	mux.HandleFunc("POST /instances/{id}/labels/{labelId}/messages", s.inst(s.labelMessage))
+	mux.HandleFunc("GET /instances/{id}/chats/{jid}/labels", s.inst(s.chatLabels))
 	mux.HandleFunc("GET /instances/{id}/settings", s.inst(s.getSettings))
 	mux.HandleFunc("PUT /instances/{id}/settings", s.inst(s.putSettings))
 
@@ -573,6 +582,13 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		errors.Is(err, instance.ErrInvalidPresence), errors.Is(err, instance.ErrInvalidCall),
 		errors.Is(err, instance.ErrInvalidContact), errors.Is(err, instance.ErrInvalidMention):
 		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, instance.ErrLabelNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, instance.ErrInvalidLabel):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, instance.ErrLabelsSyncing):
+		w.Header().Set("Retry-After", "60")
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "retryAfter": 60})
 	case errors.Is(err, instance.ErrNoPhoto):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, instance.ErrPhotoHidden):

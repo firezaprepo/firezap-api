@@ -104,6 +104,19 @@ var mcpTools = []mcpTool{
 	{Name: "get_group", Description: "Details of a group: name, description, participants and admins.",
 		Method: "GET", Path: "/groups/{jid}",
 		Props: map[string]any{"jid": str("Group JID, ending in @g.us")}, Required: []string{"jid"}},
+	{Name: "list_labels", Description: "WhatsApp Business labels of this number: id, name, color (0-19) and how many chats carry each.",
+		Method: "GET", Path: "/labels"},
+	{Name: "get_chat_labels", Description: "Labels on one chat.",
+		Method: "GET", Path: "/chats/{jid}/labels",
+		Props: map[string]any{"jid": str("Phone number or group JID")}, Required: []string{"jid"}},
+	{Name: "label_chat", Description: "Put a WhatsApp Business label on a chat, or take it off (labeled: false). Use list_labels for the ids.",
+		Method: "POST", Path: "/labels/{labelId}/chats",
+		Props: map[string]any{
+			"labelId": str("Label id, from list_labels"),
+			"chat":    str("Phone number or group JID"),
+			"labeled": map[string]any{"type": "boolean", "description": "false takes the label off (default true)"},
+		},
+		Required: []string{"labelId", "chat"}},
 }
 
 type rpcRequest struct {

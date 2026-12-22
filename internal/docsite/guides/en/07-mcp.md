@@ -77,6 +77,9 @@ Use HTTPS: the key travels in every request.
 | `send_presence` | `to`, `state` (`composing`, `recording`, `paused`) | `POST /instances/{id}/chats/presence` |
 | `list_groups` | | `GET /instances/{id}/groups` |
 | `get_group` | `jid` | `GET /instances/{id}/groups/{jid}` |
+| `list_labels` | | `GET /instances/{id}/labels` |
+| `get_chat_labels` | `jid` | `GET /instances/{id}/chats/{jid}/labels` |
+| `label_chat` | `labelId`, `chat`, `labeled`? | `POST /instances/{id}/labels/{labelId}/chats` |
 
 `?` marks optional arguments. With the admin key, add `instance` (the instance id) to every tool
 except `list_instances`. The arguments mean the same as the fields of the REST route: see the API

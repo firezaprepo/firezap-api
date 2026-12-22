@@ -95,6 +95,9 @@ Planejados para as primeiras versões:
 - Foto de perfil de contatos, grupos e canais
 - Evento de ligação recebida, recusar ligação por pedido ou automaticamente, com mensagem opcional
 
+**Etiquetas do WhatsApp Business**
+- Listar, criar, renomear, trocar a cor e apagar etiquetas; etiquetar conversas e mensagens; alterações feitas no celular chegam como eventos
+
 **Integrações**
 - Webhooks para todos os eventos, com assinatura e caixa de saída: nada se perde se o servidor reiniciar ou o receptor cair, e o que desistiu pode ser reenviado
 - Webhook global que recebe os eventos de todas as instâncias, e monitor de eventos ao vivo (Server-Sent Events) que funciona mesmo sem webhook
@@ -247,6 +250,12 @@ em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`.
 | `POST` | `/instances/{id}/chats/read` | Marcar uma conversa (ou algumas mensagens) como lida |
 | `POST` | `/instances/{id}/calls/reject` | Recusar uma ligação recebida |
 | `GET` `PUT` | `/instances/{id}/settings` | Opções da instância (recusa automática de ligações) |
+| `GET` `POST` | `/instances/{id}/labels` | Listar ou criar etiquetas do WhatsApp Business |
+| `PUT` `DELETE` | `/instances/{id}/labels/{labelId}` | Renomear/trocar a cor ou apagar uma etiqueta |
+| `GET` `POST` | `/instances/{id}/labels/{labelId}/chats` | Conversas com uma etiqueta; etiquetar ou tirar de uma conversa |
+| `POST` | `/instances/{id}/labels/{labelId}/messages` | Etiquetar ou tirar a etiqueta de uma mensagem |
+| `GET` | `/instances/{id}/chats/{jid}/labels` | Etiquetas de uma conversa |
+| `POST` | `/instances/{id}/labels/sync` | Ler de novo todas as etiquetas do WhatsApp |
 | `POST` | `/instances/{id}/messages/media` | Enviar imagem, vídeo, documento, áudio ou figurinha |
 | `POST` | `/instances/{id}/media/download` | Baixar um arquivo recebido |
 | `POST` | `/instances/{id}/messages/reaction` | Reagir a uma mensagem |
@@ -621,7 +630,8 @@ HTTP). Adicione-o a um cliente MCP com uma chave de API:
 ```
 
 Ferramentas: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete_message`,
-`check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `get_instance` e, com a
+`check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `list_labels`,
+`get_chat_labels`, `label_chat`, `get_instance` e, com a
 chave de admin, `list_instances` (aí as outras ferramentas pedem o argumento `instance`). Cada
 ferramenta roda a mesma rota REST, então valem as mesmas validações e limites de envio. Prefira
 a chave de uma instância, ou melhor ainda uma chave limitada: assim o agente só alcança aquele
@@ -671,7 +681,8 @@ ficar numa versão, instale com `--version X.Y.Z` (ou defina `FZ_VERSION` no `.e
 - [x] **v0.6** — Painel novo, nome do aparelho no celular, vídeo redondo, localização em tempo real, enquetes, eventos e convites de grupo
 - [x] **v0.7** — Página de documentação em `/docs/` com a referência OpenAPI 3.1, webhook global, monitor de eventos ao vivo, servidor MCP, espera pelo banco ao iniciar
 - [x] **v0.8** — Chaves limitadas (leitura ou envio, se quiser só alguns chats), `GET /instances/{id}/webhook`, configurações alteradas por partes, `PUBLIC_URL` em uso
-- [ ] **v0.9** — Modo Cloud API (oficial) nos mesmos endpoints
+- [x] **v0.9** — Etiquetas do WhatsApp Business (listar, criar, editar, apagar, etiquetar conversas e mensagens, eventos)
+- [ ] **v0.10** — Modo Cloud API (oficial) nos mesmos endpoints
 - [ ] **v1.0** — Ajustes para produção
 
 Ideias e prioridades são discutidas nas [Issues](https://github.com/firezaprepo/firezap-api/issues).

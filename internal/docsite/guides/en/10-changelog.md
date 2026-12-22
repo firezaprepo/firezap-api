@@ -11,6 +11,17 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.9.0 — 2026-12-22
+
+### Added
+
+- WhatsApp Business labels: list, create, rename, recolor and delete them, and label chats and
+  messages; changes appear on the phone and on the other linked devices. The API keeps a copy of
+  the labels, kept up to date by every change. See [Labels](12-labels.md).
+- Events `label.update`, `label.chat` and `label.message`.
+- MCP tools `list_labels`, `get_chat_labels` and `label_chat`.
+- Dashboard: the labels of each number on the instance page.
+
 ## 0.8.0 — 2026-12-22
 
 ### Added
