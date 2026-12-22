@@ -11,6 +11,33 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.8.0 — 2026-12-22
+
+### Added
+
+- Limited keys: extra keys of an instance that can only read (`read`) or read and send (`send`),
+  optionally only some chats (phone numbers or group JIDs). `GET`/`POST /instances/{id}/keys` and
+  `DELETE /instances/{id}/keys/{keyId}`; up to 20 per instance, shown once, stored as a hash. A key
+  limited to some chats is refused on other chats, sees only their events in the live monitor and
+  only those groups in the group list. Over MCP, a limited key gets only the tools its access
+  allows. The dashboard manages them on the instance page. See
+  [Authentication](03-authentication.md#limited-keys).
+- `GET /instances/{id}/webhook`: the webhook URL, whether it has a secret, and the pending and
+  failed counts.
+- `PUBLIC_URL` is used: `GET /` reports it with the docs address, and the dashboard shows it as the
+  API and MCP address.
+
+### Changed
+
+- `PUT /instances/{id}/settings` changes only the fields sent; before, a field left out went back
+  to its default.
+- `POST /instances/{id}/contacts/check` no longer counts toward the daily sending limits or the
+  pause after failures, and is not refused by them; it still follows the pace and the queue.
+
+### Fixed
+
+- WhatsApp rate limiting a group action (`429`) now carries `Retry-After: 60` and `retryAfter`.
+
 ## 0.7.0 — 2026-12-22
 
 ### Added

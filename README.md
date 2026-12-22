@@ -192,7 +192,7 @@ All settings come from environment variables (`.env`). The full list will live i
 | `FZ_ADMIN_KEY` | Admin key for the dashboard and admin endpoints. **Required.** | — |
 | `DATABASE_URL` | PostgreSQL connection string. **Required.** | — |
 | `HTTP_PORT` | Port for the API and the dashboard | `8080` |
-| `PUBLIC_URL` | Public address of your server | — |
+| `PUBLIC_URL` | Public address of the API as clients reach it; reported by `GET /` and used by the dashboard for the API and MCP addresses | — |
 | `PANEL_URL` | Address of the dashboard; its `/` opens the dashboard (it is also always at `/dashboard/`) | — |
 | `MEDIA_MAX_MB` | Largest file sent or downloaded, in MB (1 to 100). Files are held in memory while sent | `16` |
 | `SEND_MIN_INTERVAL_MS` | Minimum time between two messages of the same instance, in milliseconds | `1000` |
@@ -219,7 +219,9 @@ All settings come from environment variables (`.env`). The full list will live i
 ## API overview
 
 All requests use `Authorization: Bearer <key>` — the admin key for admin routes, or the
-instance key for instance routes. The complete reference — every route, request, response and
+instance key for instance routes. **Limited keys** of an instance can only read, or read and send,
+optionally only some chats: give one to each integration or AI agent
+(`POST /instances/{id}/keys`, or the dashboard). The complete reference — every route, request, response and
 event, with examples, in English and Portuguese — is served by the API at **`/docs/`**, and the
 OpenAPI 3.1 file at `/docs/openapi.json`.
 
@@ -233,6 +235,8 @@ OpenAPI 3.1 file at `/docs/openapi.json`.
 | `POST` | `/instances/{id}/logout` | Disconnect the number |
 | `DELETE` | `/instances/{id}` | Delete the instance |
 | `POST` | `/instances/{id}/key` | Generate a new API key for the instance (admin key; the old key stops working at once; shown only once) |
+| `GET` `POST` | `/instances/{id}/keys` | List or create limited keys (`read` or `send`, optionally only some chats) |
+| `DELETE` | `/instances/{id}/keys/{keyId}` | Revoke a limited key |
 | `POST` | `/instances/{id}/messages/text` | Send a text message |
 | `POST` | `/instances/{id}/contacts/check` | Check which numbers are on WhatsApp (up to 20) |
 | `GET` | `/instances/{id}/contacts/{jid}/photo` | Profile photo of a contact, group or channel (`?preview=1` for the thumbnail) |
@@ -261,7 +265,7 @@ OpenAPI 3.1 file at `/docs/openapi.json`.
 | `GET` | `/instances/{id}/communities/{jid}/groups` | Groups linked to a community |
 | `POST` | `/instances/{id}/communities/{jid}/groups` | Link groups to a community or unlink them |
 | `GET` | `/instances/{id}/newsletters` | Channels this number follows or owns |
-| `PUT` | `/instances/{id}/webhook` | Configure the webhook |
+| `GET` `PUT` | `/instances/{id}/webhook` | See or configure the webhook |
 | `GET` | `/instances/{id}/webhook/failures` | Events that could not be delivered |
 | `POST` | `/instances/{id}/webhook/failures/retry` | Send failed events again (all, or `{"ids": [...]}`) |
 | `POST` | `/instances/{id}/webhook/failures/discard` | Delete failed events (all, or `{"ids": [...]}`) |
@@ -610,7 +614,8 @@ Tools: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete_messa
 `check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `get_instance` and,
 with the admin key, `list_instances` (every other tool then takes an `instance` argument). Each
 tool runs the same REST route, so the same validation and sending limits apply. Prefer an
-instance key: the agent then reaches only that number.
+instance key, or better a limited key: the agent then reaches only that number, and with a limited
+key only the tools (and chats) the key allows.
 
 ## Responsible use
 
@@ -656,7 +661,8 @@ version, install with `--version X.Y.Z` (or set `FZ_VERSION` in `.env`).
 - [x] **v0.5.2** — Received contact cards carry the vCard (and lists of contacts are delivered), locations carry coordinates and address
 - [x] **v0.6** — New dashboard, device name on the phone, video notes, live locations, polls, events and group invites
 - [x] **v0.7** — Documentation page at `/docs/` with the OpenAPI 3.1 reference, global webhook, live event monitor, MCP server, waiting for the database at start
-- [ ] **v0.8** — Cloud API (official) mode behind the same endpoints
+- [x] **v0.8** — Limited keys (read or send, optionally some chats), `GET /instances/{id}/webhook`, partial settings updates, `PUBLIC_URL` in use
+- [ ] **v0.9** — Cloud API (official) mode behind the same endpoints
 - [ ] **v1.0** — Production hardening
 
 Ideas and priorities are discussed in [Issues](https://github.com/firezaprepo/firezap-api/issues).

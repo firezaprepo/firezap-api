@@ -178,7 +178,7 @@ func TestMCP(t *testing.T) {
 }
 
 func TestMCPToolListForAnInstanceKey(t *testing.T) {
-	for _, tool := range toolList(false) {
+	for _, tool := range toolList(false, caller{full: true}) {
 		if tool["name"] == "list_instances" {
 			t.Fatal("list_instances is for the admin key only")
 		}

@@ -435,7 +435,9 @@ function renderDetail(id) {
         t("createdAt"), created)),
       section(t("secKey"),
         el("p", { class: "muted small" }, t("keyHelp")),
-        el("button", { onclick: () => rotateKeyDialog(i) }, t("rotateKey"))),
+        el("div", { class: "actions" },
+          el("button", { onclick: () => rotateKeyDialog(i) }, t("rotateKey")),
+          el("button", { onclick: () => keysDialog(i) }, t("scopedKeys")))),
       section(t("webhook"), facts(
         t("webhookUrl"), i.webhookUrl || t("whOff"),
         t("whState"), webhookSummary(i)),
@@ -475,6 +477,10 @@ function pausedNotice(d) {
 }
 
 // ── Administration ───────────────────────────────────────────────────────────
+// apiBase is PUBLIC_URL when the server has one (the address clients use, which may differ from
+// the dashboard's behind a proxy), else the address the browser is on.
+const apiBase = () => (cfg.publicUrl || location.origin).replace(/\/+$/, "");
+
 function copyButton(value) {
   const b = el("button", { type: "button", class: "small-btn", onclick: async () => {
     try { await navigator.clipboard.writeText(value); b.textContent = t("copied"); setTimeout(() => { b.textContent = t("copy"); }, 1500); } catch (_) { /* select by hand */ }
@@ -488,7 +494,7 @@ function adminRow(label, value, ...extra) {
 
 function renderAdmin() {
   const box = $("view-admin");
-  const origin = location.origin;
+  const origin = apiBase();
   const masked = adminKey.slice(0, 4) + "••••••••";
   const keyText = el("code", { class: "mono" }, masked);
   let shown = false;
@@ -564,7 +570,7 @@ function globalWebhookDialog() {
 }
 
 function mcpDialog() {
-  const endpoint = location.origin + "/mcp";
+  const endpoint = apiBase() + "/mcp";
   const config = JSON.stringify({ mcpServers: { firezap: { type: "http", url: endpoint,
     headers: { Authorization: "Bearer " + t("mcpKeyPlaceholder") } } } }, null, 2);
   openDialog(t("mcp"),
@@ -766,6 +772,54 @@ function rotateKeyDialog(i) {
       openDialog(t("rotateKeyTitle", { id: i.id }), el("p", { class: "notice" }, t("apiKeyOnce")), secretBox(res.apiKey),
         el("button", { class: "primary", onclick: closeDialog }, t("done")));
     }));
+}
+
+// Scoped keys: extra keys that can only read, or read and send, optionally to some chats only.
+async function keysDialog(i) {
+  let data;
+  try { data = await api("GET", inst(i.id) + "/keys"); } catch (e) { toast(e.message); return; }
+  const keys = (data && data.keys) || [];
+  const when = (v) => (v ? new Date(v).toLocaleString(lang) : t("never"));
+  const revoke = async (k) => {
+    if (!window.confirm(t("keyConfirmRevoke", { name: k.name }))) return;
+    try { await api("DELETE", inst(i.id) + "/keys/" + encodeURIComponent(k.id)); toast(t("keyRevoked")); keysDialog(i); } catch (e) { toast(e.message); }
+  };
+  openDialog(t("scopedKeysTitle", { id: i.id }),
+    el("p", { class: "muted small" }, t("scopedKeysHelp")),
+    keys.length ? el("ul", { class: "failures" }, ...keys.map((k) =>
+      el("li", {},
+        el("div", { class: "row tight" },
+          el("strong", { class: "grow" }, k.name),
+          el("span", { class: "badge" }, t(k.access === "send" ? "accessSend" : "accessRead")),
+          el("button", { class: "small-btn danger", onclick: () => revoke(k) }, t("keyRevoke"))),
+        el("div", { class: "muted small" },
+          (k.chats && k.chats.length ? t("keyChats", { list: k.chats.map(shownChat).join(", ") }) : t("keyAllChats")),
+          " · ", t("keyLastUsed", { t: when(k.lastUsedAt) }))))) : el("p", {}, t("noScopedKeys")),
+    el("div", { class: "row" },
+      el("button", { class: "primary", onclick: () => newKeyDialog(i) }, t("newScopedKey")),
+      el("button", { onclick: closeDialog }, t("done"))));
+}
+
+// Numbers as the privacy setting shows them; group JIDs as they are.
+function shownChat(c) { return c.includes("@") ? c : shownPhone(c); }
+
+function newKeyDialog(i) {
+  const name = el("input", { id: "f-key-name", required: true, maxlength: "80", autocomplete: "off" });
+  const access = el("select", { id: "f-key-access" },
+    el("option", { value: "read" }, t("accessRead")),
+    el("option", { value: "send" }, t("accessSend")));
+  const chats = el("textarea", { id: "f-key-chats", rows: "4", spellcheck: "false" });
+  openDialog(t("newScopedKey"), form([
+    field("f-key-name", t("keyName"), name, t("keyNameHelp")),
+    field("f-key-access", t("keyAccess"), access, t("keyAccessHelp")),
+    field("f-key-chats", t("keyChatsField"), chats, t("keyChatsHelp")),
+  ], t("create"), async () => {
+    const list = chats.value.split(/[\s,;]+/).map((c) => c.trim()).filter(Boolean);
+    const res = await api("POST", inst(i.id) + "/keys", { name: name.value.trim(), access: access.value, chats: list });
+    openDialog(t("newScopedKey"), el("p", { class: "notice" }, t("apiKeyOnce")), secretBox(res.apiKey),
+      el("div", { class: "row" },
+        el("button", { class: "primary", onclick: () => keysDialog(i) }, t("done"))));
+  }));
 }
 
 function connectDialog(i) {

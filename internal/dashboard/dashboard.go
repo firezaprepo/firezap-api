@@ -26,14 +26,15 @@ func securityHeaders(h http.Header) {
 	h.Set("Cache-Control", "no-cache")
 }
 
-// Handler serves the dashboard under /dashboard/. defaultLanguage is "en" or "pt-BR".
-func Handler(defaultLanguage, version string) http.Handler {
+// Handler serves the dashboard under /dashboard/. defaultLanguage is "en" or "pt-BR"; publicURL
+// is PUBLIC_URL ("" = the address the browser is on).
+func Handler(defaultLanguage, version, publicURL string) http.Handler {
 	web, err := fs.Sub(files, "web")
 	if err != nil {
 		panic(err) // the files are embedded at build time
 	}
 	static := http.StripPrefix("/dashboard/", http.FileServer(http.FS(web)))
-	cfg, _ := json.Marshal(map[string]string{"defaultLanguage": defaultLanguage, "version": version})
+	cfg, _ := json.Marshal(map[string]string{"defaultLanguage": defaultLanguage, "version": version, "publicUrl": publicURL})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		securityHeaders(w.Header())
 		switch path := strings.TrimPrefix(r.URL.Path, "/dashboard/"); {

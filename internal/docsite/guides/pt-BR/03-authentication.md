@@ -9,24 +9,75 @@ Authorization: Bearer <chave>
 
 Chave nunca vai na URL: URLs acabam nos logs de proxy e de servidor.
 
-## Dois tipos de chave
+## Três tipos de chave
 
 | Chave | De onde vem | O que pode fazer |
 |---|---|---|
 | **Chave de admin** | A variável de ambiente `FZ_ADMIN_KEY` (no mínimo 24 caracteres) | Tudo: criar e apagar instâncias, gerar chaves novas, o webhook global, as rotas de qualquer instância, o monitor de eventos de todas, o painel. |
 | **Chave da instância** (`fzk_…`) | Devolvida uma única vez por `POST /instances` (ou pela troca de chave) | Só as rotas da **própria** instância: `/instances/{id}/…` com o id dela. |
+| **Chave limitada** (`fzk_…`) | Devolvida uma única vez por `POST /instances/{id}/keys` | Parte das rotas de uma instância: só leitura, ou leitura e envio; se quiser, só alguns chats. Veja [Chaves limitadas](#chaves-limitadas). |
 
 Cada rota da referência mostra qual chave aceita:
 
 - **Chave de admin**: administração (`POST /instances`, `GET /instances`, `DELETE /instances/{id}`,
   `POST /instances/{id}/key`), o webhook global (`/webhook…`) e `GET /events`.
 - **Chave de admin ou da instância**: todas as rotas `/instances/{id}/…`. A chave da instância
-  precisa ser da instância do caminho.
+  precisa ser da instância do caminho. As rotas marcadas **Chaves limitadas: leitura** ou
+  **Chaves limitadas: envio** aceitam também uma chave limitada daquela instância.
 - **Chave de admin ou de qualquer instância**: `POST /mcp` (a chave decide o que as ferramentas
   alcançam, veja [MCP](07-mcp.md)).
 
 Entregue a cada sistema a chave do número que ele usa, e deixe a chave de admin no servidor e com
 quem administra. Uma chave de instância que vaza expõe um número, não todos.
+
+## Chaves limitadas
+
+Uma chave limitada é uma chave extra de uma instância, com menos poder que a chave da instância.
+Crie uma para cada integração ou agente de IA: se vazar, ela faz menos, e revogá-la não mexe nas
+outras.
+
+```bash
+curl -X POST https://api.example.com/instances/meu-numero/keys \
+  -H "Authorization: Bearer $INSTANCE_KEY" -H "Content-Type: application/json" \
+  -d '{"name": "Chat do site", "access": "send", "chats": ["5511900000001"]}'
+```
+
+```json
+{
+  "key": { "id": "k_3f9a0c7e1b2d", "instance": "meu-numero", "name": "Chat do site", "access": "send", "chats": ["5511900000001"], "createdAt": "2026-12-22T12:00:00Z", "lastUsedAt": null },
+  "apiKey": "fzk_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+  "note": "Save the apiKey now: it is shown only once."
+}
+```
+
+| Acesso | O que a chave pode fazer |
+|---|---|
+| `read` | Ler a instância (`GET /instances/{id}`), os grupos e comunidades, fotos de perfil, dados de link de convite e canais; consultar números; baixar mídia; acompanhar os eventos ao vivo. |
+| `send` | Tudo o que `read` faz, mais enviar texto, mídia e cartões de contato, reagir, editar, apagar, "digitando…" e marcar como lida. |
+
+Seja qual for o acesso, uma chave limitada **nunca** conecta ou desvincula o número, muda o
+webhook ou as configurações, altera grupos (criar, renomear, membros, links de convite), recusa
+ligações ou gerencia chaves. Isso exige a chave da instância ou a de admin.
+
+**Só alguns chats.** Com `chats` (até 100 números de telefone ou JIDs de grupo), a chave só alcança
+esses chats:
+
+- envio, reação, edição, exclusão, "digitando…" ou confirmação de leitura para outro chat responde
+  `403`;
+- `contacts/check` só aceita números da lista;
+- `GET /instances/{id}/groups` lista só os grupos permitidos, e uma rota de grupo sobre outro grupo
+  responde `403`;
+- os eventos ao vivo de outros chats ficam fora do fluxo (eventos que não citam chat, como mudanças
+  de conexão, continuam chegando);
+- `GET /instances/{id}/newsletters` é recusada, porque não dá para restringi-la a alguns chats.
+
+Os números batem em qualquer formato e com ou sem o nono dígito. Sem `chats`, a chave alcança todos
+os chats.
+
+Até 20 chaves limitadas por instância. `GET /instances/{id}/keys` lista as chaves (nunca a chave em
+si, com a última vez que cada uma foi usada) e `DELETE /instances/{id}/keys/{keyId}` revoga uma na
+hora. O painel tem as mesmas ações na página da instância, em **Chaves limitadas**. Apagar a
+instância apaga as chaves dela; trocar a chave da instância não mexe nelas.
 
 ## A chave aparece uma vez só
 
@@ -56,6 +107,8 @@ A chave de admin se troca mudando `FZ_ADMIN_KEY` e reiniciando o servidor.
 | `401` | `{"error": "invalid or missing admin key"}` | Rota de admin sem a chave de admin. |
 | `401` | `{"error": "missing API key"}` | Sem o cabeçalho `Authorization: Bearer`. |
 | `401` | `{"error": "invalid API key for this instance"}` | Chave desconhecida, ou chave de **outra** instância. |
+| `403` | `{"error": "this key can only read"}` (ou `… read and send messages`) | Chave limitada numa rota que exige mais acesso. |
+| `403` | `{"error": "this key cannot reach this chat"}` | Chave limitada num chat que não está nos `chats` dela. |
 
 A resposta é a mesma para chave desconhecida e para chave de outra instância, para quem tem uma
 chave não descobrir quais outras instâncias existem. Pelo mesmo motivo, uma chave de instância num

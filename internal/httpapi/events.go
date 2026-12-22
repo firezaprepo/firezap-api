@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -17,6 +18,35 @@ import (
 // addition to each instance's own webhook: one receiver for a whole server, the way a platform
 // that hosts many numbers needs it. The monitor streams the same events with Server-Sent
 // Events, so they can be watched without a webhook at all.
+
+// visible reports whether a key limited to some chats may see an event: those that name a chat
+// must name an allowed one; the others (connection changes, for example) pass.
+func visible(c caller, body []byte) bool {
+	if c.full || len(c.chats) == 0 {
+		return true
+	}
+	var env struct {
+		Data struct {
+			Chat     string `json:"chat"`
+			ChatPn   string `json:"chatPn"`
+			From     string `json:"from"`     // call.update
+			Caller   string `json:"caller"`   // call.update
+			CallerPn string `json:"callerPn"` // call.update
+			Group    string `json:"group"`    // call.update in a group
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &env) != nil {
+		return false
+	}
+	d := env.Data
+	switch {
+	case d.Chat != "": // messages, receipts, group changes: the chat decides, not the sender
+		return c.allowsAny(d.Chat, d.ChatPn)
+	case d.Group != "": // a group call belongs to the group, whoever called
+		return c.allows(d.Group)
+	}
+	return c.allowsAny(d.From, d.Caller, d.CallerPn)
+}
 
 // pingEvery keeps idle streams alive through proxies that close quiet connections.
 const pingEvery = 25 * time.Second
@@ -122,7 +152,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, instanceID strin
 	h.Set("X-Accel-Buffering", "no") // nginx: do not hold the stream back
 	w.WriteHeader(http.StatusOK)
 
+	who := callerOf(r)
 	send := func(ev webhook.MonitorEvent) error {
+		if !visible(who, ev.Body) {
+			return nil
+		}
 		// Event names are fixed words and the JSON has no line breaks, so each fits in one line.
 		if _, err := fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.Seq, ev.Event, ev.Body); err != nil {
 			return err

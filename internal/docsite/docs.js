@@ -31,6 +31,9 @@
       authHelpAdmin: "Only the admin key (FZ_ADMIN_KEY) is accepted.",
       authHelpInstance: "The admin key, or the key of the instance in the path.",
       authHelpAny: "The admin key or any instance key.", authHelpNone: "No authentication.",
+      scopeRead: "Limited keys: read", scopeSend: "Limited keys: send",
+      scopeHelpRead: "Also accepts a limited key of the instance with read or send access.",
+      scopeHelpSend: "Also accepts a limited key of the instance with send access.",
       endpoints: "endpoints", in: "in", values: "Values", default: "Default", streaming: "Streaming response: use curl -N or fetch() with a reader.",
       prev: "Previous", next: "Next", schemaOf: "Schema", usedAs: "Referenced by", nothing: "Nothing matches.",
       tryIt: "Replace $FZ_ADMIN_KEY / $INSTANCE_KEY with your key.",
@@ -47,6 +50,9 @@
       authHelpAdmin: "Só a chave de admin (FZ_ADMIN_KEY) é aceita.",
       authHelpInstance: "A chave de admin, ou a chave da instância do caminho.",
       authHelpAny: "A chave de admin ou a de qualquer instância.", authHelpNone: "Sem autenticação.",
+      scopeRead: "Chaves limitadas: leitura", scopeSend: "Chaves limitadas: envio",
+      scopeHelpRead: "Aceita também uma chave limitada da instância com acesso de leitura ou envio.",
+      scopeHelpSend: "Aceita também uma chave limitada da instância com acesso de envio.",
       endpoints: "rotas", in: "em", values: "Valores", default: "Padrão", streaming: "Resposta contínua (stream): use curl -N ou fetch() com leitor.",
       prev: "Anterior", next: "Próximo", schemaOf: "Esquema", usedAs: "Usado por", nothing: "Nada encontrado.",
       tryIt: "Troque $FZ_ADMIN_KEY / $INSTANCE_KEY pela sua chave.",
@@ -375,6 +381,12 @@
     return el("span", { class: "auth " + (auth || "instance"), title: t("authHelp" + key), text: t("auth" + key) });
   }
 
+  // scopeBadge says when a limited key is accepted too (x-scope read or send).
+  function scopeBadge(scope) {
+    const key = { read: "Read", send: "Send" }[scope];
+    return key ? el("span", { class: "auth scope", title: t("scopeHelp" + key), text: t("scope" + key) }) : null;
+  }
+
   // ── curl ─────────────────────────────────────────────────────────────────
   function shellQuote(s) { return "'" + s.replace(/'/g, "'\\''") + "'"; }
 
@@ -573,7 +585,7 @@
     const nodes = [
       el("p", { class: "tagline" }, el("a", { href: "#/tag/" + encodeURIComponent(entry.tag), text: entry.tag })),
       el("h1", { text: op.summary }),
-      el("div", { class: "op-head" }, el("span", { class: "method " + method, text: method }), el("span", { class: "op-path", text: path }), authBadge(op["x-auth"])),
+      el("div", { class: "op-head" }, el("span", { class: "method " + method, text: method }), el("span", { class: "op-path", text: path }), authBadge(op["x-auth"]), scopeBadge(op["x-scope"])),
     ];
     if (op.description) nodes.push(markdown(op.description));
     if (op["x-streaming"]) nodes.push(el("blockquote", null, el("p", { text: t("streaming") })));

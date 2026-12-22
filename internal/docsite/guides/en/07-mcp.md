@@ -14,6 +14,7 @@ list groups, and so on.
 | Key | What the assistant can do |
 |---|---|
 | **Instance key** (recommended) | The tools act on that instance only. The assistant cannot see or touch other numbers. |
+| **Limited key** (smallest) | Like the instance key, but only the tools its access allows: a `read` key gets `get_instance`, `check_numbers`, `list_groups` and `get_group`; a `send` key also the sending tools. A key limited to some chats only reaches those chats. See [Limited keys](03-authentication.md#limited-keys). |
 | **Admin key** | `list_instances` is available, and every other tool requires an `instance` argument. The assistant can reach every number on the server. |
 
 Give an assistant the smallest key that does the job. An instance key that leaks through a prompt

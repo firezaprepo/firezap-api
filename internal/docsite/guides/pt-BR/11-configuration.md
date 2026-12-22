@@ -17,7 +17,7 @@ mensagem que diz qual é a variável.
 |---|---|---|
 | `HTTP_PORT` | `8080` | Porta da API, do painel e desta página. Coloque atrás de HTTPS. |
 | `PANEL_URL` | — | Endereço do painel. Uma requisição para esse host que abre `/` vai para o painel (ele também fica sempre em `/dashboard/`). |
-| `PUBLIC_URL` | — | Endereço público do servidor. Aceito, mas não usado por esta versão. |
+| `PUBLIC_URL` | — | Endereço público da API, como os clientes a alcançam (por exemplo atrás de um proxy). `GET /` informa esse endereço junto com o da documentação, e o painel o usa no endereço da API e nas configurações de MCP que mostra. Sem ele, vale o endereço em que o navegador está. |
 | `DEFAULT_LANGUAGE` | `en` | Idioma do painel: `en` ou `pt-BR`. |
 | `DEVICE_NAME` | `FireZAP` | Nome que o celular mostra em Aparelhos conectados (até 50 caracteres). É enviado na hora de conectar: números já conectados mantêm o nome antigo até serem conectados de novo. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error`. |

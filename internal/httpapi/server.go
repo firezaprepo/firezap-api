@@ -29,7 +29,10 @@ import (
 )
 
 // Version is the API version reported by the root endpoint.
-const Version = "0.7.0"
+const Version = "0.8.0"
+
+// whatsappRetryAfter is the wait, in seconds, suggested when WhatsApp itself rate limits.
+const whatsappRetryAfter = 60
 
 const (
 	maxBody       = 1 << 20 // 1 MB
@@ -47,6 +50,7 @@ type Server struct {
 	mediaMax int64
 	log      *slog.Logger
 
+	publicURL string       // PUBLIC_URL: the address clients use (may differ behind a proxy)
 	panelHost string       // host of PANEL_URL: its "/" opens the dashboard
 	dashboard http.Handler // nil: no dashboard
 
@@ -93,6 +97,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /instances/{id}/qr", s.inst(s.qr))
 	mux.HandleFunc("POST /instances/{id}/pair", s.inst(s.pair))
 	mux.HandleFunc("POST /instances/{id}/logout", s.inst(s.logout))
+	mux.HandleFunc("GET /instances/{id}/webhook", s.inst(s.getWebhook))
 	mux.HandleFunc("PUT /instances/{id}/webhook", s.inst(s.setWebhook))
 	mux.HandleFunc("GET /instances/{id}/webhook/failures", s.inst(s.webhookFailures))
 	mux.HandleFunc("POST /instances/{id}/webhook/failures/retry", s.inst(s.webhookFailuresAct(true)))
@@ -108,6 +113,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /instances/{id}/chats/presence", s.inst(s.chatPresence))
 	mux.HandleFunc("POST /instances/{id}/chats/read", s.inst(s.chatRead))
 	mux.HandleFunc("POST /instances/{id}/calls/reject", s.inst(s.rejectCall))
+	mux.HandleFunc("GET /instances/{id}/keys", s.inst(s.listKeys))
+	mux.HandleFunc("POST /instances/{id}/keys", s.inst(s.createKey))
+	mux.HandleFunc("DELETE /instances/{id}/keys/{keyId}", s.inst(s.deleteKey))
 	mux.HandleFunc("GET /instances/{id}/settings", s.inst(s.getSettings))
 	mux.HandleFunc("PUT /instances/{id}/settings", s.inst(s.putSettings))
 
@@ -156,11 +164,12 @@ func (s *Server) root(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/dashboard/", http.StatusFound)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{
-		"name":    "FireZAP API",
-		"version": Version,
-		"docs":    "/docs/",
-	})
+	resp := map[string]string{"name": "FireZAP API", "version": Version, "docs": "/docs/"}
+	if s.publicURL != "" {
+		resp["url"] = s.publicURL
+		resp["docs"] = s.publicURL + "/docs/"
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // ── Authentication ──────────────────────────────────────────────────────────
@@ -186,14 +195,24 @@ func (s *Server) inst(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r)
 			return
 		}
+		id := r.PathValue("id")
 		rec, err := s.store.GetByKeyHash(r.Context(), auth.HashKey(token))
-		// The same answer for "unknown key" and "key of another instance": never reveal which
-		// instances exist to someone holding a different key.
-		if err != nil || rec.ID != r.PathValue("id") {
+		if err == nil && rec.ID == id {
+			next(w, r)
+			return
+		}
+		// Not the instance's own key: maybe one of its scoped keys. The same answer for "unknown
+		// key" and "key of another instance": never reveal which instances exist to someone
+		// holding a different key.
+		c, ok := s.scopedKey(r.Context(), token, id)
+		if !ok {
 			writeError(w, http.StatusUnauthorized, "invalid API key for this instance")
 			return
 		}
-		next(w, r)
+		r = r.WithContext(context.WithValue(r.Context(), callerKey{}, c))
+		if r, ok = s.authorize(w, r, c); ok {
+			next(w, r)
+		}
 	}
 }
 
@@ -337,6 +356,25 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": string(instance.StatusLoggedOut)})
+}
+
+// WithPublicURL sets the address clients use to reach the API (PUBLIC_URL), shown by "/" and
+// the dashboard. Empty: they use the address the request came to.
+func (s *Server) WithPublicURL(u string) *Server {
+	s.publicURL = strings.TrimRight(u, "/")
+	return s
+}
+
+// getWebhook shows where the instance sends its events, like GET /webhook for the global one.
+// The secret itself is never shown: only whether there is one.
+func (s *Server) getWebhook(w http.ResponseWriter, r *http.Request) {
+	url, hasSecret, err := s.manager.Webhook(r.PathValue("id"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	c := s.webhookCounts(r.Context())[r.PathValue("id")]
+	writeJSON(w, http.StatusOK, map[string]any{"url": url, "secretSet": hasSecret, "pending": c.Pending, "failed": c.Failed})
 }
 
 func (s *Server) setWebhook(w http.ResponseWriter, r *http.Request) {
@@ -552,6 +590,12 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusGatewayTimeout, "the operation timed out: "+err.Error())
 	default:
 		if status, msg, ok := whatsappStatus(err); ok {
+			if status == http.StatusTooManyRequests {
+				// WhatsApp does not say how long; a minute is what it usually takes to let go.
+				w.Header().Set("Retry-After", strconv.Itoa(whatsappRetryAfter))
+				writeJSON(w, status, map[string]any{"error": msg, "retryAfter": whatsappRetryAfter})
+				return
+			}
 			writeError(w, status, msg)
 			return
 		}

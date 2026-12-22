@@ -104,8 +104,9 @@ func run() error {
 	defer manager.Shutdown()
 
 	api := httpapi.New(cfg.AdminKey, manager, st, hooks.Policy(), cfg.MediaMaxBytes, log).
-		WithDashboard(dashboard.Handler(cfg.DefaultLanguage, httpapi.Version), panelHost(cfg.PanelURL)).
-		WithEvents(hooks)
+		WithDashboard(dashboard.Handler(cfg.DefaultLanguage, httpapi.Version, cfg.PublicURL), panelHost(cfg.PanelURL)).
+		WithEvents(hooks).
+		WithPublicURL(cfg.PublicURL)
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.HTTPPort),
 		Handler:           api.Handler(),

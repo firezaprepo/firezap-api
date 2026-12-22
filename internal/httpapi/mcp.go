@@ -123,6 +123,7 @@ type mcpCaller struct {
 	admin    bool
 	instance string
 	header   string // the Authorization header, passed on to the REST routes
+	scope    caller // a scoped key's limits (full for the admin and instance keys)
 }
 
 func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
@@ -184,7 +185,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	case "ping":
 		writeRPC(w, req.ID, map[string]any{}, nil)
 	case "tools/list":
-		writeRPC(w, req.ID, map[string]any{"tools": toolList(caller.admin)}, nil)
+		writeRPC(w, req.ID, map[string]any{"tools": toolList(caller.admin, caller.scope)}, nil)
 	case "tools/call":
 		var p struct {
 			Name      string         `json:"name"`
@@ -210,26 +211,46 @@ func (s *Server) mcpAuth(w http.ResponseWriter, r *http.Request) (mcpCaller, boo
 		return mcpCaller{}, false
 	}
 	if auth.Equal(token, s.adminKey) {
-		return mcpCaller{admin: true, header: header}, true
+		return mcpCaller{admin: true, header: header, scope: caller{full: true}}, true
 	}
 	rec, err := s.store.GetByKeyHash(r.Context(), auth.HashKey(token))
-	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusUnauthorized, "invalid API key")
-		return mcpCaller{}, false
+	if err == nil {
+		return mcpCaller{instance: rec.ID, header: header, scope: caller{full: true}}, true
 	}
-	if err != nil {
+	if !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, err)
 		return mcpCaller{}, false
 	}
-	return mcpCaller{instance: rec.ID, header: header}, true
+	// A scoped key: the tools it may not use are left out of tools/list, and the REST routes
+	// behind the tools enforce its limits on every call.
+	k, kerr := s.store.KeyByHash(r.Context(), auth.HashKey(token))
+	if kerr != nil {
+		writeError(w, http.StatusUnauthorized, "invalid API key")
+		return mcpCaller{}, false
+	}
+	return mcpCaller{instance: k.Instance, header: header, scope: caller{keyID: k.ID, access: k.Access, chats: k.Chats}}, true
+}
+
+// toolPattern is the route pattern behind a tool, as registered in the router.
+func toolPattern(t mcpTool) string {
+	if t.AdminOnly {
+		return t.Method + " " + t.Path
+	}
+	return t.Method + " /instances/{id}" + t.Path
 }
 
 // toolList describes the tools the caller can use.
-func toolList(admin bool) []map[string]any {
+func toolList(admin bool, scope caller) []map[string]any {
 	out := []map[string]any{}
 	for _, t := range mcpTools {
 		if t.AdminOnly && !admin {
 			continue
+		}
+		if !scope.full {
+			need, ok := routeAccess[toolPattern(t)]
+			if !ok || !scope.can(need) || (len(scope.chats) > 0 && chatBlind[toolPattern(t)]) {
+				continue
+			}
 		}
 		props := map[string]any{}
 		for k, v := range t.Props {
@@ -264,6 +285,9 @@ func (s *Server) callTool(r *http.Request, caller mcpCaller, name string, args m
 		}
 	}
 	if tool == nil || (tool.AdminOnly && !caller.admin) {
+		return nil, &rpcError{-32602, "unknown tool: " + name}
+	}
+	if need, ok := routeAccess[toolPattern(*tool)]; !caller.scope.full && (!ok || !caller.scope.can(need)) {
 		return nil, &rpcError{-32602, "unknown tool: " + name}
 	}
 	if args == nil {

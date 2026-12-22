@@ -14,6 +14,7 @@ mensagem, verificar um número, listar grupos e assim por diante.
 | Chave | O que o assistente pode fazer |
 |---|---|
 | **Chave da instância** (recomendada) | As ferramentas agem só naquela instância. O assistente não vê nem mexe nos outros números. |
+| **Chave limitada** (a menor) | Como a chave da instância, mas só as ferramentas que o acesso permite: uma chave `read` recebe `get_instance`, `check_numbers`, `list_groups` e `get_group`; uma `send` recebe também as de envio. Uma chave presa a alguns chats só alcança esses chats. Veja [Chaves limitadas](03-authentication.md#chaves-limitadas). |
 | **Chave de admin** | `list_instances` fica disponível, e todas as outras ferramentas exigem o argumento `instance`. O assistente alcança todos os números do servidor. |
 
 Dê ao assistente a menor chave que resolve. Uma chave de instância que vaza por um prompt ou um

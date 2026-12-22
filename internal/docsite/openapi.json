@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FireZAP API",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "summary": "Open-source, self-hosted WhatsApp HTTP API.",
     "description": "Connect WhatsApp numbers (instances) to your own systems: send and receive messages, groups, communities, channels, webhooks, a live event monitor and an MCP server. Requests and answers are JSON unless noted. Authentication: `Authorization: Bearer <key>` with the admin key (`FZ_ADMIN_KEY`) or an instance key.",
     "license": {
@@ -70,7 +70,7 @@
           "Server"
         ],
         "summary": "Server name and version",
-        "description": "Name and version of the API. On the dashboard host (`PANEL_URL`) this address redirects to the dashboard instead.\n\n**Auth:** none.",
+        "description": "Name and version of the API, and its public address and docs (from `PUBLIC_URL`, else relative). On the dashboard host (`PANEL_URL`) this address redirects to the dashboard instead.\n\n**Auth:** none.",
         "x-auth": "none",
         "security": [],
         "responses": {
@@ -89,13 +89,18 @@
                     },
                     "docs": {
                       "type": "string"
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "`PUBLIC_URL`; absent when it is not set."
                     }
                   }
                 },
                 "example": {
                   "name": "FireZAP API",
-                  "version": "0.7.0",
-                  "docs": "/docs/"
+                  "version": "0.8.0",
+                  "url": "https://api.example.com",
+                  "docs": "https://api.example.com/docs/"
                 }
               }
             }
@@ -384,7 +389,7 @@
           "Connection"
         ],
         "summary": "Get an instance",
-        "description": "Status of the instance, linked number, today's sending against the limits, settings and webhook counters. Poll it after `connect` to see when the number is `connected` (or watch `connection.update`).\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Status of the instance, linked number, today's sending against the limits, settings and webhook counters. Poll it after `connect` to see when the number is `connected` (or watch `connection.update`).\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -441,13 +446,17 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "$ref": "#/components/responses/Internal"
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/instances/{id}/key": {
@@ -503,7 +512,7 @@
           "Connection"
         ],
         "summary": "Connect",
-        "description": "Opens the connection. A linked instance reconnects; an instance that is not linked starts the QR flow: read the code with `GET /instances/{id}/qr` (or use `POST /instances/{id}/pair` instead). Calling it while connected does nothing. Linked instances also reconnect by themselves when the server starts.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Opens the connection. A linked instance reconnects; an instance that is not linked starts the QR flow: read the code with `GET /instances/{id}/qr` (or use `POST /instances/{id}/pair` instead). Calling it while connected does nothing. Linked instances also reconnect by themselves when the server starts.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -564,7 +573,8 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/qr": {
@@ -574,7 +584,7 @@
           "Connection"
         ],
         "summary": "Get the QR code",
-        "description": "The current QR code while the instance waits to be linked (`status: qr`). Scan it on the phone: WhatsApp > Linked devices > Link a device. Codes rotate: read this route again after `expiresAt` (or when `connection.update` arrives). Without a code, only `status` is returned.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "The current QR code while the instance waits to be linked (`status: qr`). Scan it on the phone: WhatsApp > Linked devices > Link a device. Codes rotate: read this route again after `expiresAt` (or when `connection.update` arrives). Without a code, only `status` is returned.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -612,7 +622,8 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/pair": {
@@ -622,7 +633,7 @@
           "Connection"
         ],
         "summary": "Link with a pairing code",
-        "description": "Links the instance by phone number instead of QR code: it connects, waits for WhatsApp to be ready (up to 15 s) and returns an 8-character code to type on the phone (WhatsApp > Linked devices > Link a device > Link with phone number instead).\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Links the instance by phone number instead of QR code: it connects, waits for WhatsApp to be ready (up to 15 s) and returns an 8-character code to type on the phone (WhatsApp > Linked devices > Link a device > Link with phone number instead).\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -699,7 +710,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/logout": {
@@ -709,7 +721,7 @@
           "Connection"
         ],
         "summary": "Unlink the number",
-        "description": "Unlinks the number from the instance (it disappears from Linked devices on the phone). The instance stays; a new QR code or pairing code is needed to use it again.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Unlinks the number from the instance (it disappears from Linked devices on the phone). The instance stays; a new QR code or pairing code is needed to use it again.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -752,17 +764,65 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/webhook": {
+      "get": {
+        "operationId": "getWebhook",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "Get the instance webhook",
+        "description": "Where this instance sends its events, whether it has a secret (never shown), and how many events are waiting or failed.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The webhook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookInfo"
+                },
+                "example": {
+                  "url": "https://api.example.com/whatsapp/events",
+                  "secretSet": true,
+                  "pending": 0,
+                  "failed": 0
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "x-scope": "manage"
+      },
       "put": {
         "operationId": "setWebhook",
         "tags": [
           "Webhooks & events"
         ],
         "summary": "Set the instance webhook",
-        "description": "Sets where this instance sends its events (see the Webhooks guide). The URL must be http or https and must not point to loopback, private, link-local or reserved networks unless `WEBHOOK_ALLOW_PRIVATE` is on. Without `secret`, one is generated and returned once; a secret you send is never echoed. An empty `url` disables the webhook. The current URL is shown in `GET /instances/{id}` (`webhookUrl`).\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Sets where this instance sends its events (see the Webhooks guide). The URL must be http or https and must not point to loopback, private, link-local or reserved networks unless `WEBHOOK_ALLOW_PRIVATE` is on. Without `secret`, one is generated and returned once; a secret you send is never echoed. An empty `url` disables the webhook. The current URL is shown in `GET /instances/{id}` (`webhookUrl`).\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -816,7 +876,8 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/webhook/failures": {
@@ -826,7 +887,7 @@
           "Webhooks & events"
         ],
         "summary": "List failed webhook events",
-        "description": "Events of this instance that ran out of delivery attempts, newest first. They are kept for `WEBHOOK_FAILED_RETENTION_HOURS` (72 by default).\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Events of this instance that ran out of delivery attempts, newest first. They are kept for `WEBHOOK_FAILED_RETENTION_HOURS` (72 by default).\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -886,7 +947,8 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/webhook/failures/retry": {
@@ -896,7 +958,7 @@
           "Webhooks & events"
         ],
         "summary": "Retry failed webhook events",
-        "description": "Puts failed events back in the outbox; they are sent to the webhook URL configured now, with a fresh set of attempts. Without a body, every failed event of the instance.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Puts failed events back in the outbox; they are sent to the webhook URL configured now, with a fresh set of attempts. Without a body, every failed event of the instance.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -950,7 +1012,8 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/webhook/failures/discard": {
@@ -960,7 +1023,7 @@
           "Webhooks & events"
         ],
         "summary": "Discard failed webhook events",
-        "description": "Deletes failed events. Without a body, every failed event of the instance.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Deletes failed events. Without a body, every failed event of the instance.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -1013,7 +1076,8 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/webhook": {
@@ -1291,7 +1355,7 @@
           "Webhooks & events"
         ],
         "summary": "Event monitor (one instance)",
-        "description": "A live stream of this instance's events (Server-Sent Events). Each event is an `id: <sequence>` line, an `event: <name>` line and a `data: <envelope JSON>` line, with the same envelope a webhook receives. On connect the server first replays the recent events kept in memory (up to 50 per instance), then sends a `: connected` comment, then new events as they happen and a `: ping` comment every 25 s. Events appear here even when no webhook is set; nothing is stored on disk. Send the key in the `Authorization` header: in a browser use `fetch()` streaming, not `EventSource`. A viewer that falls far behind is disconnected and can connect again.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "A live stream of this instance's events (Server-Sent Events). Each event is an `id: <sequence>` line, an `event: <name>` line and a `data: <envelope JSON>` line, with the same envelope a webhook receives. On connect the server first replays the recent events kept in memory (up to 50 per instance), then sends a `: connected` comment, then new events as they happen and a `: ping` comment every 25 s. Events appear here even when no webhook is set; nothing is stored on disk. Send the key in the `Authorization` header: in a browser use `fetch()` streaming, not `EventSource`. A viewer that falls far behind is disconnected and can connect again.\n\nA limited key restricted to some chats sees only the events of those chats (events that name no chat, like connection changes, still pass).\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -1332,6 +1396,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -1339,7 +1406,8 @@
             "$ref": "#/components/responses/Internal"
           }
         },
-        "x-streaming": true
+        "x-streaming": true,
+        "x-scope": "read"
       }
     },
     "/events": {
@@ -1401,7 +1469,7 @@
           "Messages"
         ],
         "summary": "Send a text message",
-        "description": "Sends a text to a person, group or channel (channels: only owners and admins can post). Phone numbers are checked with WhatsApp first; Brazilian mobile numbers are tried with and without the ninth digit and the answer's `to` is where the message really went. Goes through the instance's send queue and limits; a first message to a private chat the number never talked to also counts against `SEND_NEW_CHAT_SCHEDULE`.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Sends a text to a person, group or channel (channels: only owners and admins can post). Phone numbers are checked with WhatsApp first; Brazilian mobile numbers are tried with and without the ninth digit and the answer's `to` is where the message really went. Goes through the instance's send queue and limits; a first message to a private chat the number never talked to also counts against `SEND_NEW_CHAT_SCHEDULE`.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -1448,6 +1516,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -1469,7 +1540,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "send"
       }
     },
     "/instances/{id}/messages/media": {
@@ -1479,7 +1551,7 @@
           "Messages"
         ],
         "summary": "Send image, video, audio, document or sticker",
-        "description": "Uploads a file to WhatsApp and sends it. The file comes from `url` (downloaded by the server, same address rules as webhooks) or `base64`, up to `MEDIA_MAX_MB`. Wrong formats are refused instead of arriving broken on the phone (see `type`).\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Uploads a file to WhatsApp and sends it. The file comes from `url` (downloaded by the server, same address rules as webhooks) or `base64`, up to `MEDIA_MAX_MB`. Wrong formats are refused instead of arriving broken on the phone (see `type`).\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -1528,6 +1600,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -1552,7 +1627,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "send"
       }
     },
     "/instances/{id}/messages/contact": {
@@ -1562,7 +1638,7 @@
           "Messages"
         ],
         "summary": "Send contact cards",
-        "description": "Sends 1 to 10 contact cards (vCard). The cards carry the WhatsApp id of each number.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Sends 1 to 10 contact cards (vCard). The cards carry the WhatsApp id of each number.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -1615,6 +1691,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -1636,7 +1715,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "send"
       }
     },
     "/instances/{id}/messages/reaction": {
@@ -1646,7 +1726,7 @@
           "Messages"
         ],
         "summary": "React to a message",
-        "description": "Reacts with one emoji, or removes this number's reaction (empty `emoji`). Use the values of `message.received`: `chat`, `id` as `messageId`, `fromMe`, and `sender` as `participant` for someone else's message in a group.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Reacts with one emoji, or removes this number's reaction (empty `emoji`). Use the values of `message.received`: `chat`, `id` as `messageId`, `fromMe`, and `sender` as `participant` for someone else's message in a group.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -1693,6 +1773,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -1714,7 +1797,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "send"
       }
     },
     "/instances/{id}/messages/edit": {
@@ -1724,7 +1808,7 @@
           "Messages"
         ],
         "summary": "Edit a sent text",
-        "description": "Changes the text of a text message this number sent. WhatsApp accepts edits for about 15 minutes after sending; later edits are ignored by the phones.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Changes the text of a text message this number sent. WhatsApp accepts edits for about 15 minutes after sending; later edits are ignored by the phones.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -1770,6 +1854,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -1791,7 +1878,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "send"
       }
     },
     "/instances/{id}/messages/delete": {
@@ -1801,7 +1889,7 @@
           "Messages"
         ],
         "summary": "Delete a message for everyone",
-        "description": "Deletes a message for everyone. This number's own messages (`fromMe: true`, or found by id alone); in a group where this number is an admin, also someone else's (send `participant`). WhatsApp limits how old a message can be.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Deletes a message for everyone. This number's own messages (`fromMe: true`, or found by id alone); in a group where this number is an admin, also someone else's (send `participant`). WhatsApp limits how old a message can be.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -1848,6 +1936,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -1869,7 +1960,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "send"
       }
     },
     "/instances/{id}/contacts/check": {
@@ -1879,7 +1971,7 @@
           "Contacts & chats"
         ],
         "summary": "Check numbers on WhatsApp",
-        "description": "Tells which of up to 20 phone numbers have a WhatsApp account, and under which JID and LID. The lookup counts as one message in the sending limits: bulk lookups are how spam lists are built.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Tells which of up to 20 phone numbers have a WhatsApp account, and under which JID and LID. The lookup counts as one message in the sending limits: bulk lookups are how spam lists are built.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -1938,6 +2030,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -1953,7 +2048,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/instances/{id}/contacts/{jid}/photo": {
@@ -1963,7 +2059,7 @@
           "Contacts & chats"
         ],
         "summary": "Profile photo",
-        "description": "Profile photo of a contact (phone number or JID), group or channel. Answers are cached for an hour.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Profile photo of a contact (phone number or JID), group or channel. Answers are cached for an hour.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -2047,7 +2143,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/instances/{id}/chats/presence": {
@@ -2057,7 +2154,7 @@
           "Contacts & chats"
         ],
         "summary": "Typing or recording indicator",
-        "description": "Shows typing… or recording audio… in a chat, or stops it. With `durationMs` (up to 30000) the state clears by itself. The number goes online only while the state is shown, so the phone keeps getting notifications. Not a message: does not count in the sending limits.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Shows typing… or recording audio… in a chat, or stops it. With `durationMs` (up to 30000) the state clears by itself. The number goes online only while the state is shown, so the phone keeps getting notifications. Not a message: does not count in the sending limits.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -2109,6 +2206,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -2127,7 +2227,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "send"
       }
     },
     "/instances/{id}/chats/read": {
@@ -2137,7 +2238,7 @@
           "Contacts & chats"
         ],
         "summary": "Mark as read",
-        "description": "Sends read receipts (blue ticks): for every message received in the chat since it was last read, or for the given `messageIds`. Not a message: does not count in the sending limits. Returns how many messages were marked (0 when there was nothing to mark).\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Sends read receipts (blue ticks): for every message received in the chat since it was last read, or for the given `messageIds`. Not a message: does not count in the sending limits. Returns how many messages were marked (0 when there was nothing to mark).\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -2187,6 +2288,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -2199,7 +2303,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "send"
       }
     },
     "/instances/{id}/calls/reject": {
@@ -2209,7 +2314,7 @@
           "Contacts & chats"
         ],
         "summary": "Reject a call",
-        "description": "Declines an incoming call reported by `call.update`. To decline every call automatically, use the settings (`rejectCalls`).\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Declines an incoming call reported by `call.update`. To decline every call automatically, use the settings (`rejectCalls`).\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -2272,7 +2377,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/settings": {
@@ -2282,7 +2388,7 @@
           "Settings"
         ],
         "summary": "Get the settings",
-        "description": "**Auth:** admin key, or the key of this instance.",
+        "description": "**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -2318,7 +2424,8 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           }
-        }
+        },
+        "x-scope": "manage"
       },
       "put": {
         "operationId": "putSettings",
@@ -2326,7 +2433,7 @@
           "Settings"
         ],
         "summary": "Change the settings",
-        "description": "Replaces the settings: a field left out goes back to its default (`false` / empty).\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Changes only the fields sent; the others keep their values. Send `\"rejectCallMessage\": \"\"` to clear the message.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -2379,7 +2486,8 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/groups": {
@@ -2389,7 +2497,7 @@
           "Groups & communities"
         ],
         "summary": "List groups",
-        "description": "Groups this number is in, without member lists.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Groups this number is in, without member lists.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -2430,6 +2538,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -2442,7 +2553,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "operationId": "createGroup",
@@ -2450,7 +2562,7 @@
           "Groups & communities"
         ],
         "summary": "Create a group",
-        "description": "Creates a group with this number as admin. Without participants the group starts with this number only: share the invite link instead. Counts as 1 message plus 1 per person added.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Creates a group with this number as admin. Without participants the group starts with this number only: share the invite link instead. Counts as 1 message plus 1 per person added.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -2538,7 +2650,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/groups/join": {
@@ -2548,7 +2661,7 @@
           "Groups & communities"
         ],
         "summary": "Join a group by invite link",
-        "description": "Counts as one message.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Counts as one message.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -2624,7 +2737,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/groups/invite-info": {
@@ -2634,7 +2748,7 @@
           "Groups & communities"
         ],
         "summary": "Preview an invite link",
-        "description": "Shows the group behind an invite link (name, description, size) without joining.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Shows the group behind an invite link (name, description, size) without joining.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -2718,7 +2832,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/instances/{id}/groups/{jid}": {
@@ -2728,7 +2843,7 @@
           "Groups & communities"
         ],
         "summary": "Get a group with its members",
-        "description": "**Auth:** admin key, or the key of this instance.",
+        "description": "**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -2803,7 +2918,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "read"
       },
       "patch": {
         "operationId": "updateGroup",
@@ -2811,7 +2927,7 @@
           "Groups & communities"
         ],
         "summary": "Change name, description or settings",
-        "description": "Changes any of `name`, `description`, `announce` and `locked`. This number must be an admin when the group is locked. Counts as one message.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Changes any of `name`, `description`, `announce` and `locked`. This number must be an admin when the group is locked. Counts as one message.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -2883,7 +2999,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/groups/{jid}/participants": {
@@ -2893,7 +3010,7 @@
           "Groups & communities"
         ],
         "summary": "Add, remove, promote or demote members",
-        "description": "Up to 50 people per request; this number must be an admin. WhatsApp answers per person: check `error` in each item (403 usually means their privacy settings do not allow being added: send them the invite link). Each person added counts as one message; a request larger than the per-minute or per-hour limit is refused with 400.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Up to 50 people per request; this number must be an admin. WhatsApp answers per person: check `error` in each item (403 usually means their privacy settings do not allow being added: send them the invite link). Each person added counts as one message; a request larger than the per-minute or per-hour limit is refused with 400.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -2969,7 +3086,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/groups/{jid}/invite": {
@@ -2979,7 +3097,7 @@
           "Groups & communities"
         ],
         "summary": "Get the invite link",
-        "description": "Only group admins can get the invite link.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Only group admins can get the invite link.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -3032,7 +3150,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/groups/{jid}/invite/reset": {
@@ -3042,7 +3161,7 @@
           "Groups & communities"
         ],
         "summary": "Revoke the invite link",
-        "description": "Revokes the current invite link and returns a new one. Counts as one message.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Revokes the current invite link and returns a new one. Counts as one message.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -3095,7 +3214,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/groups/{jid}/leave": {
@@ -3105,7 +3225,7 @@
           "Groups & communities"
         ],
         "summary": "Leave a group",
-        "description": "Counts as one message.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Counts as one message.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -3163,7 +3283,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/groups/{jid}/photo": {
@@ -3173,7 +3294,7 @@
           "Groups & communities"
         ],
         "summary": "Change the group photo",
-        "description": "Sets the photo of a group or community. This number must be an admin when the group is locked. Counts as one message.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Sets the photo of a group or community. This number must be an admin when the group is locked. Counts as one message.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -3247,7 +3368,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       },
       "delete": {
         "operationId": "deleteGroupPhoto",
@@ -3255,7 +3377,7 @@
           "Groups & communities"
         ],
         "summary": "Remove the group photo",
-        "description": "**Auth:** admin key, or the key of this instance.",
+        "description": "**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -3313,7 +3435,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/communities": {
@@ -3323,7 +3446,7 @@
           "Groups & communities"
         ],
         "summary": "Create a community",
-        "description": "Creates a community with this number as admin. WhatsApp creates its announcement group with it. Link groups with `POST /instances/{id}/communities/{jid}/groups`, or create one inside it with `POST /instances/{id}/groups` and `community`.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Creates a community with this number as admin. WhatsApp creates its announcement group with it. Link groups with `POST /instances/{id}/communities/{jid}/groups`, or create one inside it with `POST /instances/{id}/groups` and `community`.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -3394,7 +3517,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/communities/{jid}/groups": {
@@ -3404,7 +3528,7 @@
           "Groups & communities"
         ],
         "summary": "Groups of a community",
-        "description": "**Auth:** admin key, or the key of this instance.",
+        "description": "**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -3467,7 +3591,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "operationId": "communityLink",
@@ -3475,7 +3600,7 @@
           "Groups & communities"
         ],
         "summary": "Link or unlink groups",
-        "description": "Adds existing groups to a community (`link`) or takes them out (`unlink`), up to 20. This number must administer the community and the groups. The answer is per group.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Adds existing groups to a community (`link`) or takes them out (`unlink`), up to 20. This number must administer the community and the groups. The answer is per group.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -3549,7 +3674,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/instances/{id}/newsletters": {
@@ -3559,7 +3685,7 @@
           "Channels (newsletters)"
         ],
         "summary": "List channels",
-        "description": "Channels this number follows or owns. To post, send a text or media message with the channel JID (`…@newsletter`) in `to`; only owners and admins can. Stickers, replies and contact cards are for chats and groups.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Channels this number follows or owns. To post, send a text or media message with the channel JID (`…@newsletter`) in `to`; only owners and admins can. Stickers, replies and contact cards are for chats and groups.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -3598,6 +3724,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -3610,7 +3739,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/instances/{id}/media/download": {
@@ -3620,7 +3750,7 @@
           "Media"
         ],
         "summary": "Download a received file",
-        "description": "Send the `media` object of `message.received` back unchanged; the answer is the decrypted file with its `Content-Type` (and `Content-Disposition` when it has a file name). WhatsApp keeps media for a limited time: an old file answers 410, so download what you need when it arrives.\n\n**Auth:** admin key, or the key of this instance.",
+        "description": "Send the `media` object of `message.received` back unchanged; the answer is the decrypted file with its `Content-Type` (and `Content-Disposition` when it has a file name). WhatsApp keeps media for a limited time: an old file answers 410, so download what you need when it arrives.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -3671,6 +3801,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -3699,7 +3832,8 @@
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/mcp": {
@@ -3834,6 +3968,181 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/instances/{id}/keys": {
+      "get": {
+        "operationId": "listKeys",
+        "tags": [
+          "Instances (administration)"
+        ],
+        "summary": "List the limited keys",
+        "description": "Limited keys are extra keys of one instance with less power than its own key: `read` or `send` access, optionally only some chats. Give one to each integration or AI agent and revoke it alone. They never connect, unlink, change the webhook or settings, change groups or manage keys. See the Authentication guide.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIKeyList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createKey",
+        "tags": [
+          "Instances (administration)"
+        ],
+        "summary": "Create a limited key",
+        "description": "Limited keys are extra keys of one instance with less power than its own key: `read` or `send` access, optionally only some chats. Give one to each integration or AI agent and revoke it alone. They never connect, unlink, change the webhook or settings, change groups or manage keys. See the Authentication guide. Up to 20 keys per instance. The key is returned once.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateKeyRequest"
+              },
+              "example": {
+                "name": "Website chat",
+                "access": "send",
+                "chats": [
+                  "5511900000001"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The instance already has 20 keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/keys/{keyId}": {
+      "delete": {
+        "operationId": "deleteKey",
+        "tags": [
+          "Instances (administration)"
+        ],
+        "summary": "Revoke a limited key",
+        "description": "The key stops working at once.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "keyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "k_3f9a0c7e1b2d"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revoked.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "deleted": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
           }
         }
       }
@@ -4176,7 +4485,7 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The admin key (`FZ_ADMIN_KEY`) or an instance key (`fzk_…`). Each operation's `x-auth` says which: `admin`, `instance` (admin key or that instance's key), `any` (admin key or any instance key) or `none`."
+        "description": "The admin key (`FZ_ADMIN_KEY`), an instance key (`fzk_…`) or a limited key of an instance (`fzk_…`, created with `POST /instances/{id}/keys`). Each operation's `x-auth` says which: `admin`, `instance` (admin key or that instance's key), `any` (admin key or any instance key) or `none`. On `instance` operations, `x-scope` says what a limited key needs: `read`, `send`, or `manage` (limited keys are refused)."
       }
     },
     "parameters": {
@@ -6102,6 +6411,151 @@
             }
           }
         }
+      },
+      "APIKey": {
+        "type": "object",
+        "description": "A limited key of an instance. The key itself is never stored or shown again: only its hash.",
+        "required": [
+          "id",
+          "instance",
+          "name",
+          "access",
+          "chats",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "k_3f9a0c7e1b2d"
+          },
+          "instance": {
+            "type": "string",
+            "example": "sales"
+          },
+          "name": {
+            "type": "string",
+            "example": "Website chat"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "send"
+            ]
+          },
+          "chats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Allowed chats (digits of a phone number, or a group JID). Empty: every chat.",
+            "example": [
+              "5511900000001",
+              "120363000000000001@g.us"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Updated at most once a minute."
+          }
+        }
+      },
+      "APIKeyList": {
+        "type": "object",
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/APIKey"
+            }
+          }
+        }
+      },
+      "CreateKeyRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "access"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Who uses it."
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "send"
+            ],
+            "description": "`read`: the instance, groups, contacts, number checks, media downloads and live events. `send`: all of that, plus sending, reactions, edits, deletions, typing and read receipts."
+          },
+          "chats": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string"
+            },
+            "description": "Only these chats: phone numbers (any format; with or without the Brazilian ninth digit) or group JIDs. Empty or absent: every chat."
+          }
+        }
+      },
+      "CreatedKey": {
+        "type": "object",
+        "required": [
+          "key",
+          "apiKey"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/APIKey"
+          },
+          "apiKey": {
+            "type": "string",
+            "description": "The key. Shown only here: save it now."
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "WebhookInfo": {
+        "type": "object",
+        "required": [
+          "url",
+          "secretSet",
+          "pending",
+          "failed"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Empty when the webhook is off."
+          },
+          "secretSet": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": "integer",
+            "description": "Events waiting to be delivered."
+          },
+          "failed": {
+            "type": "integer",
+            "description": "Events that gave up (see the failures routes)."
+          }
+        }
       }
     },
     "responses": {
@@ -6171,7 +6625,7 @@
         }
       },
       "RateLimited": {
-        "description": "Refused by the sending limits (queue full, pace, daily limit or pause after failures). Nothing was sent. WhatsApp itself rate limiting a group action also answers 429, with only `error`.",
+        "description": "Refused by the sending limits (queue full, pace, daily limit or pause after failures), or WhatsApp itself rate limited a group action (then `retryAfter` is 60). Nothing was done.",
         "headers": {
           "Retry-After": {
             "description": "Seconds to wait.",
@@ -6279,6 +6733,19 @@
             },
             "example": {
               "error": "group not found, or this number is not in it"
+            }
+          }
+        }
+      },
+      "ScopeForbidden": {
+        "description": "A limited key was used where it may not: the route needs more access than the key has, or the chat is not among the key's chats. Nothing was done.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "this key cannot reach this chat"
             }
           }
         }

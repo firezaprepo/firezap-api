@@ -194,7 +194,7 @@ Toda a configuração vem de variáveis de ambiente (`.env`). A lista completa v
 | `FZ_ADMIN_KEY` | Chave de administrador do painel e das rotas de admin. **Obrigatória.** | — |
 | `DATABASE_URL` | Conexão com o PostgreSQL. **Obrigatória.** | — |
 | `HTTP_PORT` | Porta da API e do painel | `8080` |
-| `PUBLIC_URL` | Endereço público do servidor | — |
+| `PUBLIC_URL` | Endereço público da API como os clientes a alcançam; informado por `GET /` e usado pelo painel nos endereços da API e do MCP | — |
 | `PANEL_URL` | Endereço do painel; a raiz `/` dele abre o painel (que também fica sempre em `/dashboard/`) | — |
 | `MEDIA_MAX_MB` | Maior arquivo enviado ou baixado, em MB (1 a 100). O arquivo fica na memória durante o envio | `16` |
 | `SEND_MIN_INTERVAL_MS` | Tempo mínimo entre duas mensagens da mesma instância, em milissegundos | `1000` |
@@ -221,7 +221,9 @@ Toda a configuração vem de variáveis de ambiente (`.env`). A lista completa v
 ## Visão geral da API
 
 Todas as chamadas usam `Authorization: Bearer <chave>` — a chave de administrador nas rotas de
-admin, ou a chave da instância nas rotas da instância. A referência completa — cada rota,
+admin, ou a chave da instância nas rotas da instância. **Chaves limitadas** de uma instância só
+leem, ou leem e enviam, e podem ficar presas a alguns chats: dê uma para cada integração ou agente
+de IA (`POST /instances/{id}/keys`, ou pelo painel). A referência completa — cada rota,
 requisição, resposta e evento, com exemplos, em português e inglês — é servida pela própria API
 em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`.
 
@@ -235,6 +237,8 @@ em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`.
 | `POST` | `/instances/{id}/logout` | Desconectar o número |
 | `DELETE` | `/instances/{id}` | Apagar a instância |
 | `POST` | `/instances/{id}/key` | Gerar uma nova chave de API para a instância (chave de admin; a antiga para de funcionar na hora; aparece uma única vez) |
+| `GET` `POST` | `/instances/{id}/keys` | Listar ou criar chaves limitadas (`read` ou `send`, se quiser só alguns chats) |
+| `DELETE` | `/instances/{id}/keys/{keyId}` | Revogar uma chave limitada |
 | `POST` | `/instances/{id}/messages/text` | Enviar mensagem de texto |
 | `POST` | `/instances/{id}/contacts/check` | Conferir quais números estão no WhatsApp (até 20) |
 | `GET` | `/instances/{id}/contacts/{jid}/photo` | Foto de perfil de contato, grupo ou canal (`?preview=1` para a miniatura) |
@@ -263,7 +267,7 @@ em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`.
 | `GET` | `/instances/{id}/communities/{jid}/groups` | Grupos vinculados a uma comunidade |
 | `POST` | `/instances/{id}/communities/{jid}/groups` | Vincular grupos a uma comunidade ou desvincular |
 | `GET` | `/instances/{id}/newsletters` | Canais que este número segue ou administra |
-| `PUT` | `/instances/{id}/webhook` | Configurar o webhook |
+| `GET` `PUT` | `/instances/{id}/webhook` | Ver ou configurar o webhook |
 | `GET` | `/instances/{id}/webhook/failures` | Eventos que não foram entregues |
 | `POST` | `/instances/{id}/webhook/failures/retry` | Reenviar eventos que falharam (todos, ou `{"ids": [...]}`) |
 | `POST` | `/instances/{id}/webhook/failures/discard` | Apagar eventos que falharam (todos, ou `{"ids": [...]}`) |
@@ -620,7 +624,8 @@ Ferramentas: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete
 `check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `get_instance` e, com a
 chave de admin, `list_instances` (aí as outras ferramentas pedem o argumento `instance`). Cada
 ferramenta roda a mesma rota REST, então valem as mesmas validações e limites de envio. Prefira
-a chave de uma instância: assim o agente só alcança aquele número.
+a chave de uma instância, ou melhor ainda uma chave limitada: assim o agente só alcança aquele
+número e, com a chave limitada, só as ferramentas (e os chats) que ela permite.
 
 ## Uso responsável
 
@@ -665,7 +670,8 @@ ficar numa versão, instale com `--version X.Y.Z` (ou defina `FZ_VERSION` no `.e
 - [x] **v0.5.2** — Cartão de contato recebido traz o vCard (e lista de contatos passa a ser entregue), localização traz coordenadas e endereço
 - [x] **v0.6** — Painel novo, nome do aparelho no celular, vídeo redondo, localização em tempo real, enquetes, eventos e convites de grupo
 - [x] **v0.7** — Página de documentação em `/docs/` com a referência OpenAPI 3.1, webhook global, monitor de eventos ao vivo, servidor MCP, espera pelo banco ao iniciar
-- [ ] **v0.8** — Modo Cloud API (oficial) nos mesmos endpoints
+- [x] **v0.8** — Chaves limitadas (leitura ou envio, se quiser só alguns chats), `GET /instances/{id}/webhook`, configurações alteradas por partes, `PUBLIC_URL` em uso
+- [ ] **v0.9** — Modo Cloud API (oficial) nos mesmos endpoints
 - [ ] **v1.0** — Ajustes para produção
 
 Ideias e prioridades são discutidas nas [Issues](https://github.com/firezaprepo/firezap-api/issues).

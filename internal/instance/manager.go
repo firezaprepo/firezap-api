@@ -445,6 +445,17 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+// Webhook returns the instance's webhook URL and whether it has a secret.
+func (m *Manager) Webhook(id string) (string, bool, error) {
+	rt, err := m.get(id)
+	if err != nil {
+		return "", false, err
+	}
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	return rt.rec.WebhookURL, rt.rec.WebhookSecret != "", nil
+}
+
 // SetWebhook changes where the instance sends its events. An empty secret generates one.
 func (m *Manager) SetWebhook(ctx context.Context, id, url, secret string) (string, error) {
 	rt, err := m.get(id)
@@ -554,8 +565,20 @@ func (m *Manager) throttled(ctx context.Context, rt *runtime, units int, action 
 	return m.gate(ctx, rt, units, false, action)
 }
 
+// lookupPaced runs a lookup (not a message) through the send queue and the per-minute and per-hour
+// pace, so WhatsApp is not hammered with queries, but it does not count against the daily
+// limits nor trip the pause after failures: nothing is delivered to anyone.
+func (m *Manager) lookupPaced(ctx context.Context, rt *runtime, units int, action func() error) error {
+	return m.run(ctx, rt, units, false, false, action)
+}
+
 // gate is throttled, also told whether the request opens a chat with someone new.
 func (m *Manager) gate(ctx context.Context, rt *runtime, units int, newChat bool, action func() error) error {
+	return m.run(ctx, rt, units, newChat, true, action)
+}
+
+// run queues an action within the instance's limits; message = false is a lookup (see lookupPaced).
+func (m *Manager) run(ctx context.Context, rt *runtime, units int, newChat, message bool, action func() error) error {
 	rt.limMu.Lock()
 	fits := rt.limit.fits(units)
 	rt.limMu.Unlock()
@@ -580,9 +603,11 @@ func (m *Manager) gate(ctx context.Context, rt *runtime, units int, newChat bool
 	now := time.Now()
 	m.ensureDay(ctx, rt, now)
 	rt.limMu.Lock()
-	if err := m.dailyCheck(rt, now, units, newChat); err != nil {
-		rt.limMu.Unlock()
-		return err
+	if message {
+		if err := m.dailyCheck(rt, now, units, newChat); err != nil {
+			rt.limMu.Unlock()
+			return err
+		}
 	}
 	at := rt.limit.nextFor(now, units)
 	rt.limMu.Unlock()
@@ -603,8 +628,10 @@ func (m *Manager) gate(ctx context.Context, rt *runtime, units int, newChat bool
 	rt.limMu.Lock()
 	rt.limit.recordN(sentAt, units)
 	rt.limMu.Unlock()
-	m.countSent(ctx, rt, sentAt, units, newChat)
-	m.noteResult(rt, err)
+	if message {
+		m.countSent(ctx, rt, sentAt, units, newChat)
+		m.noteResult(rt, err)
+	}
 	return err
 }
 

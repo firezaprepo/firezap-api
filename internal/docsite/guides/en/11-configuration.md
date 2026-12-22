@@ -17,7 +17,7 @@ variable.
 |---|---|---|
 | `HTTP_PORT` | `8080` | Port of the API, the dashboard and this page. Put it behind HTTPS. |
 | `PANEL_URL` | — | Address of the dashboard. A request to its host that opens `/` goes to the dashboard (it is also always at `/dashboard/`). |
-| `PUBLIC_URL` | — | Public address of the server. Accepted, but not used by this version. |
+| `PUBLIC_URL` | — | Public address of the API, as clients reach it (for example behind a proxy). `GET /` reports it with the docs address, and the dashboard uses it for the API address and the MCP settings it shows. Without it, the address the browser is on. |
 | `DEFAULT_LANGUAGE` | `en` | Dashboard language: `en` or `pt-BR`. |
 | `DEVICE_NAME` | `FireZAP` | Name the phone shows under Linked devices (up to 50 characters). Sent when a number is linked: numbers already linked keep their old name until linked again. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |

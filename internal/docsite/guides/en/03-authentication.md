@@ -9,24 +9,74 @@ Authorization: Bearer <key>
 
 Keys never go in the URL: URLs end up in proxy and server logs.
 
-## Two kinds of key
+## Three kinds of key
 
 | Key | Where it comes from | What it can do |
 |---|---|---|
 | **Admin key** | The `FZ_ADMIN_KEY` environment variable (at least 24 characters) | Everything: create and delete instances, new instance keys, the global webhook, every instance's routes, the event monitor of all instances, the dashboard. |
 | **Instance key** (`fzk_…`) | Returned once by `POST /instances` (or by a key rotation) | Only the routes of **its** instance: `/instances/{id}/…` with its own id. |
+| **Limited key** (`fzk_…`) | Returned once by `POST /instances/{id}/keys` | Part of the routes of one instance: read only, or read and send; optionally only some chats. See [Limited keys](#limited-keys). |
 
 Each route in the API reference shows which key it accepts:
 
 - **Admin key**: administration (`POST /instances`, `GET /instances`, `DELETE /instances/{id}`,
   `POST /instances/{id}/key`), the global webhook (`/webhook…`) and `GET /events`.
 - **Admin or instance key**: every `/instances/{id}/…` route. The instance key must belong to the
-  instance in the path.
+  instance in the path. Routes marked **Limited keys: read** or **Limited keys: send** also
+  accept a limited key of that instance.
 - **Admin or any instance key**: `POST /mcp` (the key decides what the tools can reach, see
   [MCP](07-mcp.md)).
 
 Give each system the key of the number it uses, and keep the admin key on the server and with
 the people who administer it. An instance key that leaks exposes one number, not all of them.
+
+## Limited keys
+
+A limited key is an extra key of one instance with less power than the instance key. Make one for
+each integration or AI agent: if it leaks, it can do less, and revoking it does not touch the
+others.
+
+```bash
+curl -X POST https://api.example.com/instances/my-number/keys \
+  -H "Authorization: Bearer $INSTANCE_KEY" -H "Content-Type: application/json" \
+  -d '{"name": "Website chat", "access": "send", "chats": ["5511900000001"]}'
+```
+
+```json
+{
+  "key": { "id": "k_3f9a0c7e1b2d", "instance": "my-number", "name": "Website chat", "access": "send", "chats": ["5511900000001"], "createdAt": "2026-12-22T12:00:00Z", "lastUsedAt": null },
+  "apiKey": "fzk_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+  "note": "Save the apiKey now: it is shown only once."
+}
+```
+
+| Access | What the key can do |
+|---|---|
+| `read` | Read the instance (`GET /instances/{id}`), its groups and communities, profile photos, invite link info and channels; check numbers; download media; watch the live events. |
+| `send` | Everything `read` does, plus send text, media and contact cards, react, edit, delete, "typing…" and mark as read. |
+
+Whatever the access, a limited key **never** connects or unlinks the number, changes the webhook
+or the settings, changes groups (create, rename, members, invite links), rejects calls, or manages
+keys. Those need the instance key or the admin key.
+
+**Only some chats.** With `chats` (up to 100 phone numbers or group JIDs), the key only reaches
+those chats:
+
+- a send, reaction, edit, deletion, typing or read receipt to another chat answers `403`;
+- `contacts/check` only accepts numbers in the list;
+- `GET /instances/{id}/groups` lists only the allowed groups, and a group route about another
+  group answers `403`;
+- the live events of other chats are left out of the stream (events that name no chat, like
+  connection changes, still arrive);
+- `GET /instances/{id}/newsletters` is refused, because it cannot be narrowed to some chats.
+
+Phone numbers match in any format and with or without the Brazilian ninth digit. Without `chats`,
+the key reaches every chat.
+
+Up to 20 limited keys per instance. `GET /instances/{id}/keys` lists them (never the key itself,
+with the last time each was used) and `DELETE /instances/{id}/keys/{keyId}` revokes one at once.
+The dashboard has the same actions on the instance page, under **Limited keys**. Deleting the
+instance deletes its keys; rotating the instance key does not change them.
 
 ## The key is shown once
 
@@ -56,6 +106,8 @@ The admin key is changed by setting a new `FZ_ADMIN_KEY` and restarting the serv
 | `401` | `{"error": "invalid or missing admin key"}` | An admin route without the admin key. |
 | `401` | `{"error": "missing API key"}` | No `Authorization: Bearer` header. |
 | `401` | `{"error": "invalid API key for this instance"}` | Unknown key, or the key of **another** instance. |
+| `403` | `{"error": "this key can only read"}` (or `… read and send messages`) | A limited key on a route that needs more access. |
+| `403` | `{"error": "this key cannot reach this chat"}` | A limited key on a chat that is not in its `chats`. |
 
 The answer is the same for an unknown key and for another instance's key, so a key holder cannot
 find out which other instances exist. For the same reason, an instance key on an id that does not

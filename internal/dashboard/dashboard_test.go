@@ -13,7 +13,7 @@ import (
 func get(t *testing.T, path string) *http.Response {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	Handler("pt-BR", "9.9.9").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	Handler("pt-BR", "9.9.9", "").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	return rec.Result()
 }
 

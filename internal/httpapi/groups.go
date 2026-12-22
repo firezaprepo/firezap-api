@@ -26,6 +26,15 @@ func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if c := callerOf(r); !c.full && len(c.chats) > 0 {
+		kept := gs[:0]
+		for _, g := range gs {
+			if c.allows(g.JID) {
+				kept = append(kept, g)
+			}
+		}
+		gs = kept
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"groups": gs})
 }
 

@@ -190,12 +190,27 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
+// putSettings changes only the fields sent: {"rejectCalls": true} keeps the current message.
 func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
-	var body instance.Settings
+	var body struct {
+		RejectCalls       *bool   `json:"rejectCalls"`
+		RejectCallMessage *string `json:"rejectCallMessage"`
+	}
 	if !decode(w, r, &body) {
 		return
 	}
-	st, err := s.manager.SetSettings(r.Context(), r.PathValue("id"), body)
+	cur, err := s.manager.GetSettings(r.PathValue("id"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if body.RejectCalls != nil {
+		cur.RejectCalls = *body.RejectCalls
+	}
+	if body.RejectCallMessage != nil {
+		cur.RejectCallMessage = *body.RejectCallMessage
+	}
+	st, err := s.manager.SetSettings(r.Context(), r.PathValue("id"), cur)
 	if err != nil {
 		s.fail(w, err)
 		return

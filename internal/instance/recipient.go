@@ -192,7 +192,7 @@ func (m *Manager) CheckNumbers(ctx context.Context, id string, numbers []string)
 		return nil, err
 	}
 	var res map[string]account
-	if err := m.throttled(ctx, rt, 1, func() error {
+	if err := m.lookupPaced(ctx, rt, 1, func() error {
 		res, err = lookup(ctx, cli, clean)
 		return err
 	}); err != nil {

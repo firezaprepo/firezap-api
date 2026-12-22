@@ -12,6 +12,33 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.8.0 — 22/12/2026
+
+### Novidades
+
+- Chaves limitadas: chaves extras de uma instância que só leem (`read`) ou leem e enviam (`send`),
+  e podem ficar presas a alguns chats (números de telefone ou JIDs de grupo).
+  `GET`/`POST /instances/{id}/keys` e `DELETE /instances/{id}/keys/{keyId}`; até 20 por instância,
+  aparecem uma vez só e ficam guardadas como hash. Uma chave presa a alguns chats é recusada nos
+  outros, só vê os eventos deles no monitor ao vivo e só esses grupos na lista de grupos. No MCP,
+  a chave limitada recebe só as ferramentas que o acesso dela permite. O painel gerencia as chaves
+  na página da instância. Veja [Autenticação](03-authentication.md#chaves-limitadas).
+- `GET /instances/{id}/webhook`: a URL do webhook, se tem segredo, e as contagens de pendentes e
+  de falhas.
+- `PUBLIC_URL` passa a ser usado: `GET /` informa esse endereço junto com o da documentação, e o
+  painel o mostra como endereço da API e do MCP.
+
+### Mudanças
+
+- `PUT /instances/{id}/settings` muda só os campos enviados; antes, um campo omitido voltava ao
+  padrão.
+- `POST /instances/{id}/contacts/check` não conta mais para os limites diários nem para a pausa
+  depois de falhas, e não é recusado por eles; continua seguindo o ritmo e a fila.
+
+### Corrigido
+
+- O WhatsApp limitando uma ação de grupo (`429`) agora traz `Retry-After: 60` e `retryAfter`.
+
 ## 0.7.0 — 22/12/2026
 
 ### Novidades

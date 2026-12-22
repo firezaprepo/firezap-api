@@ -5,6 +5,32 @@ while the version is 0.x, a minor version may change the API. Each version is a 
 (`vX.Y.Z`), a [GitHub release](https://github.com/firezaprepo/firezap-api/releases) and a Docker
 image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
+## [0.8.0] - 2026-12-22
+
+### Added
+- Limited keys: extra keys of an instance that can only read (`read`) or read and send (`send`),
+  optionally only some chats (phone numbers or group JIDs). `GET`/`POST /instances/{id}/keys` and
+  `DELETE /instances/{id}/keys/{keyId}`, with the instance key or the admin key; up to 20 per
+  instance, shown once, stored as a hash, last use recorded. A key limited to some chats is refused
+  on other chats, sees only their events in the live monitor and only those groups in the group
+  list. Over MCP, a limited key gets only the tools its access allows. The dashboard manages them
+  on the instance page.
+- `GET /instances/{id}/webhook`: the webhook URL, whether it has a secret, and the pending and
+  failed counts.
+- `PUBLIC_URL` is used: `GET /` reports it with the docs address, and the dashboard shows it as the
+  API and MCP address (behind a proxy the browser's address may not be the one clients use).
+
+### Changed
+- `PUT /instances/{id}/settings` changes only the fields sent; before, a field left out went back
+  to its default.
+- `POST /instances/{id}/contacts/check` no longer counts toward the daily sending limits or the
+  pause after failures, and is not refused by them: it still follows the pace (interval, per
+  minute and per hour) and waits its turn in the queue.
+
+### Fixed
+- WhatsApp rate limiting a group action (`429`) now carries `Retry-After: 60` and `retryAfter`,
+  like a refusal by the sending limits.
+
 ## [0.7.0] - 2026-12-22
 
 ### Added
@@ -127,6 +153,7 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - `chatType` in `message.received`; `senderPn`/`chatPn` with the phone number when WhatsApp uses a
   LID; webhook address policy against SSRF.
 
+[0.8.0]: https://github.com/firezaprepo/firezap-api/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/firezaprepo/firezap-api/compare/v0.6.3...v0.7.0
 [0.6.3]: https://github.com/firezaprepo/firezap-api/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/firezaprepo/firezap-api/compare/v0.6.1...v0.6.2

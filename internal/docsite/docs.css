@@ -92,6 +92,7 @@ main { padding: 28px 36px 80px; max-width: 1040px; width: 100%; }
 .auth.admin { background: var(--bad-bg); color: var(--bad); }
 .auth.instance, .auth.any { background: var(--brand-soft); color: var(--brand); }
 .auth.none { background: var(--idle-bg); color: var(--muted); }
+.auth.scope { background: var(--ok-bg); color: var(--ok); margin-left: 6px; }
 .tagline { color: var(--muted); font-size: .85rem; margin: 0 0 .2rem; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; box-shadow: var(--shadow); margin: .8rem 0; }
 .op-list { list-style: none; padding: 0; margin: .8rem 0; }

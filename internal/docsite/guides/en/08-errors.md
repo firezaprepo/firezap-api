@@ -9,7 +9,7 @@ Every error answers with a JSON body and an HTTP status that says what kind of p
 The message is in English, meant for developers and logs. Decide what to do by the **status**; show
 or log the message.
 
-The one exception is a refusal by the sending limits, which also carries `retryAfter`:
+The one exception is a `429` (sending limits, or WhatsApp rate limiting a group action), which also carries `retryAfter`:
 
 ```json
 { "error": "the sending limit of this instance was reached", "retryAfter": 12 }
@@ -21,14 +21,14 @@ The one exception is a refusal by the sending limits, which also carries `retryA
 |---|---|---|
 | `400 Bad Request` | The request cannot work: invalid JSON, an unknown field, a missing or invalid value (recipient, media type, emoji, group id, message reference, mentions…), or a request larger than the sending limits allow at all. | Fix the request; the message says which field. Do not retry as is. |
 | `401 Unauthorized` | Missing key, wrong key, or the key of another instance. | Check the `Authorization` header and which key the route accepts. |
-| `403 Forbidden` | WhatsApp refused: this number is not allowed to do it (usually: not a group admin); a profile photo hidden by privacy settings; or an MCP request from another origin. | Do not retry; check permissions. |
+| `403 Forbidden` | WhatsApp refused: this number is not allowed to do it (usually: not a group admin); a profile photo hidden by privacy settings; a [limited key](03-authentication.md) on a route or chat it may not reach; or an MCP request from another origin. | Do not retry; check permissions or use a key with more access. |
 | `404 Not Found` | The instance does not exist; a group not found (or the number is not in it); no profile photo. | Check the id. |
 | `405 Method Not Allowed` | `GET /mcp`. | Use `POST /mcp`. |
 | `409 Conflict` | The instance is not connected; the instance is already linked (on `pair`); an instance with this id already exists; WhatsApp reported a conflict with the current state. | Connect or link the instance first, or pick another id. |
 | `410 Gone` | The media is no longer on WhatsApp's servers; the invite link was revoked. | Not recoverable: the file or link is gone. |
 | `413 Payload Too Large` | The request body is larger than 1 MB, or the file is larger than `MEDIA_MAX_MB`. | Send a smaller file. |
 | `422 Unprocessable Entity` | The phone number is not on WhatsApp (checked with and without the Brazilian ninth digit). | Remove it from your list. Repeated ones pause sending (see [Sending limits](06-sending-limits.md)). |
-| `429 Too Many Requests` | A sending limit held the request back (queue full, pace, daily limit, pause after failures) — **nothing was sent**. Also when WhatsApp itself rate limits a group action. | Wait `Retry-After` seconds (header) / `retryAfter` (body), then send again. A `429` from WhatsApp has no `retryAfter`: slow down. |
+| `429 Too Many Requests` | A sending limit held the request back (queue full, pace, daily limit, pause after failures) — **nothing was sent**. Also when WhatsApp itself rate limits a group action (then `retryAfter` is 60). | Wait `Retry-After` seconds (header) / `retryAfter` (body), then send again. |
 | `500 Internal Server Error` | Unexpected error. The details go to the server log, not to the answer. | Retry later; check the server log. |
 | `502 Bad Gateway` | WhatsApp did not accept the message (`WhatsApp did not accept the message: …`). | It may or may not have arrived; check before resending. Repeated ones pause sending. |
 | `504 Gateway Timeout` | The operation timed out (WhatsApp did not answer in time). | Retry later. |
