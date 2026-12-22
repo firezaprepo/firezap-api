@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>FireZAP API — Reference</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <button id="menu" class="ghost menu-btn" aria-controls="sidebar" aria-expanded="false" data-i18n="menu">Menu</button>
+  <a class="brand" href="#/guide/01-overview">
+    <img src="favicon.svg" alt="" width="26" height="26"><span>FireZAP API</span><small id="title-small" data-i18n="reference">Reference</small>
+  </a>
+  <div class="top-actions">
+    <span id="version" class="muted small"></span>
+    <a id="dashboard-link" class="top-link" href="../dashboard/" data-i18n="dashboard">Dashboard</a>
+    <a id="spec-link" class="top-link" href="openapi.json" data-i18n="openapi">OpenAPI (JSON)</a>
+    <select id="lang" aria-label="Language">
+      <option value="en">English</option>
+      <option value="pt-BR">Português (Brasil)</option>
+    </select>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="sidebar" class="sidebar" aria-label="Contents">
+    <input id="search" type="search" autocomplete="off" spellcheck="false" aria-label="Search">
+    <div id="nav"></div>
+  </nav>
+  <main id="content" tabindex="-1">
+    <p class="muted" data-i18n="loading">Loading…</p>
+  </main>
+</div>
+<noscript><p class="noscript">This page needs JavaScript. The raw reference is at <a href="openapi.json">openapi.json</a>.</p></noscript>
+</body>
+</html>

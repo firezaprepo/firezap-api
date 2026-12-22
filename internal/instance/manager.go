@@ -392,7 +392,7 @@ func (m *Manager) Pair(ctx context.Context, id, phone string) (string, error) {
 			return cli.PairPhone(ctx, jid.User, true, whatsmeow.PairClientChrome, "Chrome (Linux)")
 		}
 		if time.Now().After(deadline) {
-			return "", errors.New("timed out waiting for the connection to be ready for pairing")
+			return "", fmt.Errorf("timed out waiting for the connection to be ready for pairing: %w", context.DeadlineExceeded)
 		}
 		select {
 		case <-ctx.Done():
@@ -441,6 +441,7 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	m.mu.Lock()
 	delete(m.instances, id)
 	m.mu.Unlock()
+	m.hooks.Monitor().Forget(id)
 	return nil
 }
 

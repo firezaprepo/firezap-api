@@ -161,3 +161,19 @@ func TestDeviceName(t *testing.T) {
 		t.Fatalf("long device name kept %d runes", len([]rune(cfg.DeviceName)))
 	}
 }
+
+func TestDBConnectTimeout(t *testing.T) {
+	base := map[string]string{"FZ_ADMIN_KEY": strings.Repeat("k", 32), "DATABASE_URL": "postgres://u:p@localhost/db"}
+	cfg, err := load(env(base))
+	if err != nil || cfg.DBConnectTimeout != 2*time.Minute {
+		t.Fatalf("default = %v, %v", cfg.DBConnectTimeout, err)
+	}
+	base["DB_CONNECT_TIMEOUT_SECONDS"] = "30"
+	if cfg, err = load(env(base)); err != nil || cfg.DBConnectTimeout != 30*time.Second {
+		t.Fatalf("30 s = %v, %v", cfg.DBConnectTimeout, err)
+	}
+	base["DB_CONNECT_TIMEOUT_SECONDS"] = "0"
+	if _, err = load(env(base)); err == nil || !strings.Contains(err.Error(), "DB_CONNECT_TIMEOUT_SECONDS") {
+		t.Fatalf("0 must be refused: %v", err)
+	}
+}

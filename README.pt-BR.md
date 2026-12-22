@@ -28,6 +28,7 @@
 - [Configuração](#configuração)
 - [Visão geral da API](#visão-geral-da-api)
 - [Webhooks](#webhooks)
+- [Webhook global e eventos ao vivo](#webhook-global-e-eventos-ao-vivo)
 - [Mídia](#mídia)
 - [Reações](#reações)
 - [Responder, editar e apagar](#responder-editar-e-apagar)
@@ -36,6 +37,7 @@
 - [Conversas, contatos e ligações](#conversas-contatos-e-ligações)
 - [Limites de envio](#limites-de-envio)
 - [Painel](#painel)
+- [Agentes de IA (MCP)](#agentes-de-ia-mcp)
 - [Uso responsável](#uso-responsável)
 - [Roadmap](#roadmap)
 - [Como contribuir](#como-contribuir)
@@ -95,7 +97,9 @@ Planejados para as primeiras versões:
 
 **Integrações**
 - Webhooks para todos os eventos, com assinatura e caixa de saída: nada se perde se o servidor reiniciar ou o receptor cair, e o que desistiu pode ser reenviado
-- API REST com especificação OpenAPI (Swagger)
+- Webhook global que recebe os eventos de todas as instâncias, e monitor de eventos ao vivo (Server-Sent Events) que funciona mesmo sem webhook
+- API REST com especificação OpenAPI 3.1 e página de documentação servida pela própria API em `/docs/`
+- Servidor MCP em `/mcp`: agentes de IA (Claude, ChatGPT, Cursor…) usam a API como ferramentas
 - Chave de API por instância e uma chave geral de administrador
 
 **Painel**
@@ -204,6 +208,7 @@ Toda a configuração vem de variáveis de ambiente (`.env`). A lista completa v
 | `TZ` | Fuso do dia usado pelos limites diários (ex.: `America/Sao_Paulo`) | `UTC` |
 | `WEBHOOK_TIMEOUT` | Tempo limite do webhook, em segundos | `10` |
 | `WEBHOOK_FAILED_RETENTION_HOURS` | Por quanto tempo os eventos que não foram entregues ficam guardados para reenvio (`0` = descarta) | `72` |
+| `DB_CONNECT_TIMEOUT_SECONDS` | Por quanto tempo o servidor insiste em alcançar o banco ao iniciar | `120` |
 | `WEBHOOK_ALLOW_PRIVATE` | Permite webhook para loopback e redes privadas (mesma máquina ou rede Docker). Deixe `false` se outras pessoas puderem configurar webhooks; os metadados da nuvem continuam bloqueados | `false` |
 | `DEFAULT_LANGUAGE` | Idioma do painel: `en` ou `pt-BR` | `en` |
 | `DEVICE_NAME` | Nome que o celular mostra em "Aparelhos conectados" (até 50 caracteres). Vai no momento do pareamento: números já pareados mantêm o nome antigo até serem pareados de novo | `FireZAP` |
@@ -216,8 +221,9 @@ Toda a configuração vem de variáveis de ambiente (`.env`). A lista completa v
 ## Visão geral da API
 
 Todas as chamadas usam `Authorization: Bearer <chave>` — a chave de administrador nas rotas de
-admin, ou a chave da instância nas rotas da instância. A referência completa será publicada em
-um arquivo OpenAPI.
+admin, ou a chave da instância nas rotas da instância. A referência completa — cada rota,
+requisição, resposta e evento, com exemplos, em português e inglês — é servida pela própria API
+em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`.
 
 | Método | Rota | Descrição |
 |---|---|---|
@@ -312,6 +318,35 @@ URL errada. A caixa de saída guarda o evento só até ele ser entregue; não é
 A entrega é **pelo menos uma vez**: um evento cuja resposta se perdeu pode chegar duas vezes. Todo
 evento tem um `id` único — ignore um `id` que você já processou. `GET /instances/{id}` mostra
 `webhook.pending` e `webhook.failed`.
+
+## Webhook global e eventos ao vivo
+
+**Webhook global.** Com a chave de admin, `PUT /webhook` define uma URL que recebe os eventos de
+**todas** as instâncias, além do webhook próprio de cada uma — do jeito que uma plataforma com
+muitos números precisa. Mesmo envelope (o campo `instance` diz de qual instância veio), mesma
+caixa de saída e tentativas, segredo próprio (gerado e mostrado uma vez se você deixar vazio).
+`GET /webhook` mostra a configuração com as contagens `pending` e `failed`;
+`GET /webhook/failures`, `POST /webhook/failures/retry` e `POST /webhook/failures/discard`
+funcionam como os da instância. `url` vazia desliga.
+
+**Eventos ao vivo.** `GET /instances/{id}/events` (chave da instância ou de admin) e
+`GET /events` (chave de admin, todas as instâncias) transmitem os eventos na hora em que
+acontecem, com Server-Sent Events — o mesmo JSON que o webhook recebe, mesmo sem webhook
+configurado. Os últimos 50 eventos de cada instância vêm primeiro (`?history=0` pula); eles ficam
+só na memória. O painel tem a página **Eventos** feita com isso.
+
+```bash
+curl -N -H "Authorization: Bearer $CHAVE" https://api.exemplo.com.br/instances/loja-1/events
+```
+
+A chave vai no cabeçalho `Authorization`, nunca na URL (URLs acabam em logs); no navegador, leia
+o fluxo com `fetch()` em vez de `EventSource`.
+
+**Métricas.** `GET /metrics` (chave de admin) responde no formato de texto do Prometheus:
+instâncias por status, cada instância conectada ou não, mensagens enviadas na última hora e no
+dia, fila de envio, envio pausado, eventos de webhook pendentes e com falha, eventos emitidos por
+nome e se o banco responde. Sem conteúdo de mensagem e sem número de telefone — as instâncias
+aparecem pelo id.
 
 ## Mídia
 
@@ -564,6 +599,29 @@ Planejado: webhook global (os eventos de todas as instâncias numa URL), MCP, lo
 A interface está disponível em **inglês** e **português (Brasil)** — escolha no próprio painel
 ou defina `DEFAULT_LANGUAGE`.
 
+## Agentes de IA (MCP)
+
+`POST /mcp` é um servidor [Model Context Protocol](https://modelcontextprotocol.io) (Streamable
+HTTP). Adicione-o a um cliente MCP com uma chave de API:
+
+```json
+{
+  "mcpServers": {
+    "firezap": {
+      "type": "http",
+      "url": "https://api.exemplo.com.br/mcp",
+      "headers": { "Authorization": "Bearer <chave da instância>" }
+    }
+  }
+}
+```
+
+Ferramentas: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete_message`,
+`check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `get_instance` e, com a
+chave de admin, `list_instances` (aí as outras ferramentas pedem o argumento `instance`). Cada
+ferramenta roda a mesma rota REST, então valem as mesmas validações e limites de envio. Prefira
+a chave de uma instância: assim o agente só alcança aquele número.
+
 ## Uso responsável
 
 > [!CAUTION]
@@ -593,6 +651,11 @@ software e por cumprir os termos do WhatsApp e as leis de privacidade, como a LG
 
 ## Roadmap
 
+Cada versão é uma tag `vX.Y.Z`, uma [release](https://github.com/firezaprepo/firezap-api/releases)
+com as notas e uma imagem Docker `ghcr.io/firezaprepo/firezap-api:X.Y.Z` (a partir da 0.4.0); o
+que mudou em cada uma está no [CHANGELOG.md](CHANGELOG.md). `latest` acompanha a `main`; para
+ficar numa versão, instale com `--version X.Y.Z` (ou defina `FZ_VERSION` no `.env`).
+
 - [x] **v0.1** — Instâncias (QR e código de pareamento), envio de texto, recebimento, webhooks, sessão persistente
 - [x] **v0.2** — Mídia, áudio, reações, confirmações, fila de envio com limites
 - [x] **v0.3** — Grupos (criar, gerenciar participantes, links de convite)
@@ -600,8 +663,10 @@ software e por cumprir os termos do WhatsApp e as leis de privacidade, como a LG
 - [x] **v0.5** — Digitando, marcar como lida, ligações (eventos e recusa), cartão de contato, foto de perfil e de grupo, prévia de convite, comunidades e canais
 - [x] **v0.5.1** — Menções (todos ou uma lista), figurinhas, editar/apagar/reagir só pelo id da mensagem, recusar ligação pelo id
 - [x] **v0.5.2** — Cartão de contato recebido traz o vCard (e lista de contatos passa a ser entregue), localização traz coordenadas e endereço
-- [ ] **v0.6** — Modo Cloud API (oficial) nos mesmos endpoints
-- [ ] **v1.0** — Referência OpenAPI, imagem Docker, ajustes para produção
+- [x] **v0.6** — Painel novo, nome do aparelho no celular, vídeo redondo, localização em tempo real, enquetes, eventos e convites de grupo
+- [x] **v0.7** — Página de documentação em `/docs/` com a referência OpenAPI 3.1, webhook global, monitor de eventos ao vivo, servidor MCP, espera pelo banco ao iniciar
+- [ ] **v0.8** — Modo Cloud API (oficial) nos mesmos endpoints
+- [ ] **v1.0** — Ajustes para produção
 
 Ideias e prioridades são discutidas nas [Issues](https://github.com/firezaprepo/firezap-api/issues).
 

@@ -57,9 +57,7 @@ func run() error {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer db.Close()
-	pingCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	if err := db.PingContext(pingCtx); err != nil {
+	if err := waitForDatabase(ctx, db, cfg.DBConnectTimeout, log); err != nil {
 		return fmt.Errorf("connect to database: %w", err)
 	}
 
@@ -80,6 +78,11 @@ func run() error {
 
 	hooks := webhook.NewDispatcher(cfg.WebhookTimeout, log, webhook.AddressPolicy{AllowPrivate: cfg.WebhookAllowPrivate}).
 		WithQueue(st.Outbox(), cfg.WebhookFailedRetention)
+	global, err := st.GlobalWebhook(ctx)
+	if err != nil {
+		return fmt.Errorf("read the global webhook: %w", err)
+	}
+	hooks.SetGlobal(global)
 	go hooks.Run(ctx)
 	if cfg.WebhookAllowPrivate {
 		log.Warn("WEBHOOK_ALLOW_PRIVATE is on: webhooks may reach loopback and private networks")
@@ -100,10 +103,12 @@ func run() error {
 	}
 	defer manager.Shutdown()
 
+	api := httpapi.New(cfg.AdminKey, manager, st, hooks.Policy(), cfg.MediaMaxBytes, log).
+		WithDashboard(dashboard.Handler(cfg.DefaultLanguage, httpapi.Version), panelHost(cfg.PanelURL)).
+		WithEvents(hooks)
 	srv := &http.Server{
-		Addr: fmt.Sprintf(":%d", cfg.HTTPPort),
-		Handler: httpapi.New(cfg.AdminKey, manager, st, hooks.Policy(), cfg.MediaMaxBytes, log).
-			WithDashboard(dashboard.Handler(cfg.DefaultLanguage, httpapi.Version), panelHost(cfg.PanelURL)).Handler(),
+		Addr:              fmt.Sprintf(":%d", cfg.HTTPPort),
+		Handler:           api.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Media uploads and downloads move up to MEDIA_MAX_MB, so the body timeouts are longer
 		// than a JSON API would need.
@@ -111,6 +116,8 @@ func run() error {
 		WriteTimeout: 3 * time.Minute,
 		IdleTimeout:  120 * time.Second,
 	}
+
+	srv.RegisterOnShutdown(api.StopStreams)
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -129,6 +136,40 @@ func run() error {
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancelShutdown()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// waitForDatabase pings the database until it answers or timeout passes. After a reboot the
+// database may still be starting when the API starts; exiting at once would leave the numbers
+// offline until the container restart policy runs the API again.
+func waitForDatabase(ctx context.Context, db *sql.DB, timeout time.Duration, log *slog.Logger) error {
+	deadline := time.Now().Add(timeout)
+	wait := time.Second
+	for attempt := 1; ; attempt++ {
+		pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := db.PingContext(pingCtx)
+		cancel()
+		if err == nil {
+			if attempt > 1 {
+				log.Info("database is up", "attempts", attempt)
+			}
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if time.Now().Add(wait).After(deadline) {
+			return err
+		}
+		log.Warn("database not ready, trying again", "attempt", attempt, "in", wait.String(), "error", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
+		}
+		if wait < 10*time.Second {
+			wait *= 2
+		}
+	}
 }
 
 // panelHost returns the host of PANEL_URL ("" when unset or invalid).

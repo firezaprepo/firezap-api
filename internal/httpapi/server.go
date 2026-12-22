@@ -15,19 +15,21 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	qrcode "github.com/skip2/go-qrcode"
 
 	"github.com/firezaprepo/firezap-api/internal/auth"
+	"github.com/firezaprepo/firezap-api/internal/docsite"
 	"github.com/firezaprepo/firezap-api/internal/instance"
 	"github.com/firezaprepo/firezap-api/internal/store"
 	"github.com/firezaprepo/firezap-api/internal/webhook"
 )
 
 // Version is the API version reported by the root endpoint.
-const Version = "0.6.3-dev"
+const Version = "0.7.0"
 
 const (
 	maxBody       = 1 << 20 // 1 MB
@@ -47,6 +49,11 @@ type Server struct {
 
 	panelHost string       // host of PANEL_URL: its "/" opens the dashboard
 	dashboard http.Handler // nil: no dashboard
+
+	hooks    *webhook.Dispatcher // global webhook and event monitor (nil: routes not served)
+	routes   http.Handler        // the router without request logging, for MCP tool calls
+	stopping chan struct{}       // closed by StopStreams
+	stopOnce sync.Once
 }
 
 // WithDashboard serves the web dashboard at /dashboard/ and, on panelHost, at "/".
@@ -58,7 +65,8 @@ func (s *Server) WithDashboard(h http.Handler, panelHost string) *Server {
 // New creates the server. mediaMax is the largest attachment, in bytes, sent or downloaded.
 func New(adminKey string, manager *instance.Manager, st *store.Store, policy webhook.AddressPolicy, mediaMax int64, log *slog.Logger) *Server {
 	return &Server{adminKey: adminKey, manager: manager, store: st, policy: policy,
-		fetcher: webhook.SafeClient(time.Minute, policy), mediaMax: mediaMax, log: log}
+		fetcher: webhook.SafeClient(time.Minute, policy), mediaMax: mediaMax, log: log,
+		stopping: make(chan struct{})}
 }
 
 // Handler returns the router with every route.
@@ -69,6 +77,8 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("GET /dashboard/", s.dashboard)
 		mux.Handle("GET /dashboard", http.RedirectHandler("/dashboard/", http.StatusMovedPermanently))
 	}
+	mux.Handle("GET /docs/", docsite.Handler())
+	mux.Handle("GET /docs", http.RedirectHandler("/docs/", http.StatusMovedPermanently))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -119,6 +129,25 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /instances/{id}/newsletters", s.inst(s.listNewsletters))
 	mux.HandleFunc("POST /instances/{id}/media/download", s.inst(s.downloadMedia))
 
+	if s.hooks != nil {
+		mux.HandleFunc("GET /webhook", s.admin(s.getGlobalWebhook))
+		mux.HandleFunc("PUT /webhook", s.admin(s.setGlobalWebhook))
+		mux.HandleFunc("GET /webhook/failures", s.admin(s.globalFailures))
+		mux.HandleFunc("POST /webhook/failures/retry", s.admin(s.globalFailuresAct(true)))
+		mux.HandleFunc("POST /webhook/failures/discard", s.admin(s.globalFailuresAct(false)))
+		mux.HandleFunc("GET /events", s.admin(s.allEvents))
+		mux.HandleFunc("GET /instances/{id}/events", s.inst(s.instanceEvents))
+	}
+
+	mux.HandleFunc("GET /metrics", s.admin(s.metrics))
+	mux.HandleFunc("POST /mcp", s.mcp)
+	mux.HandleFunc("GET /mcp", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Allow", http.MethodPost)
+		writeError(w, http.StatusMethodNotAllowed, "this MCP server answers POST requests only (no event stream)")
+	})
+
+	s.routes = mux
+
 	return s.logRequests(mux)
 }
 
@@ -130,7 +159,7 @@ func (s *Server) root(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{
 		"name":    "FireZAP API",
 		"version": Version,
-		"docs":    "https://github.com/firezaprepo/firezap-api",
+		"docs":    "/docs/",
 	})
 }
 
@@ -520,7 +549,7 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, instance.ErrMediaGone):
 		writeError(w, http.StatusGone, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
-		writeError(w, http.StatusGatewayTimeout, "the operation timed out")
+		writeError(w, http.StatusGatewayTimeout, "the operation timed out: "+err.Error())
 	default:
 		if status, msg, ok := whatsappStatus(err); ok {
 			writeError(w, status, msg)
@@ -577,6 +606,10 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.status = code
 	r.ResponseWriter.WriteHeader(code)
 }
+
+// Unwrap lets http.ResponseController reach the connection (event streams flush and lift the
+// write timeout through it).
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,159 @@
+# Histórico de versões
+
+As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/); enquanto a versão
+for 0.x, uma versão menor pode mudar a API. A fonte oficial é o `CHANGELOG.md` na raiz do
+repositório.
+
+Cada versão é publicada de três formas:
+
+- uma tag do git `vX.Y.Z`;
+- uma release no GitHub, com estas notas: [github.com/firezaprepo/firezap-api/releases](https://github.com/firezaprepo/firezap-api/releases);
+- uma imagem Docker `ghcr.io/firezaprepo/firezap-api:X.Y.Z` (existem imagens a partir da 0.4.0).
+
+`GET /` informa a versão que o servidor está rodando.
+
+## 0.7.0 — 22/12/2026
+
+### Novidades
+
+- Página de documentação servida pela própria API em `/docs/`: a referência completa de todas as
+  rotas, requisições, respostas e eventos de webhook, com exemplos, mais os guias, em inglês e
+  português. O arquivo OpenAPI 3.1 fica em `/docs/openapi.json`.
+- Webhook global (chave de admin): `GET`/`PUT /webhook` define uma URL que recebe os eventos de
+  todas as instâncias, além do webhook próprio de cada uma, com segredo, fila e novas tentativas
+  próprios; `GET /webhook/failures` e `POST /webhook/failures/retry|discard` para os eventos que
+  desistiram. Veja [Webhooks e eventos](04-webhooks-and-events.md).
+- Monitor de eventos ao vivo com Server-Sent Events: `GET /instances/{id}/events` e `GET /events`
+  (admin), o mesmo JSON que um webhook recebe, mesmo sem webhook configurado. Os últimos 50
+  eventos de cada instância ficam em memória e são repetidos primeiro (`?history=0` pula). Veja
+  [Monitor de eventos](05-event-monitor.md).
+- Servidor MCP em `POST /mcp` (Model Context Protocol, Streamable HTTP): agentes de IA usam a API
+  como ferramentas (enviar texto e mídia, reagir, editar, apagar, verificar números, marcar como
+  lida, "digitando", grupos). Cada ferramenta roda a rota REST correspondente, então valem as
+  mesmas validações e os mesmos limites de envio. Veja [MCP](07-mcp.md).
+- `GET /metrics` (chave de admin) no formato de texto do Prometheus: instâncias por status,
+  atividade de envio, filas de webhook, eventos por nome e saúde do banco. Sem conteúdo de
+  mensagem, sem números de telefone. Veja [Configuração](11-configuration.md).
+- Painel: página **Eventos** com o monitor ao vivo, formulário do webhook global e as
+  configurações de conexão MCP em Administração, links para a documentação.
+- `DB_CONNECT_TIMEOUT_SECONDS` (padrão 120): ao iniciar, o servidor espera o banco em vez de sair
+  na hora.
+
+### Corrigido
+- Pareamento que estoura o tempo responde 504 em vez de 500 "internal error".
+- Reenviar ou descartar eventos de webhook que falharam aceita corpo vazio enviado em partes.
+- Os eventos de webhook que falharam trazem a `instance` de onde vieram (útil na lista do webhook
+  global).
+
+## 0.6.3 — 22/12/2026
+
+### Mudanças
+
+- O painel usa o logo da FireZAP no cabeçalho e como ícone da aba.
+
+## 0.6.2 — 21/12/2026
+
+### Novidades
+
+- Vídeos redondos chegam como `video` com `media.videoNote` e podem ser baixados.
+- Localização em tempo real chega como `location` com `location.live` (só o ponto inicial).
+- Enquetes (todas as versões) chegam como `poll` com `{name, options, selectable}`; eventos e
+  convites de grupo chegam como `event` e `group_invite`, com o nome em `text`.
+- O que ainda for desconhecido chega como `other`, com o nome do campo do WhatsApp em `rawType`.
+
+### Mudanças
+
+- Votos de enquete e respostas de evento criptografados, reações criptografadas, cabeçalhos de
+  álbum e mudanças de mensagem fixada deixaram de ser entregues como mensagens.
+
+## 0.6.1 — 21/12/2026
+
+### Novidades
+
+- `DEVICE_NAME` (padrão "FireZAP"): o nome que o celular mostra em Aparelhos conectados, em vez de
+  "Outro aparelho". Números já conectados mantêm o nome antigo até serem conectados de novo.
+
+## 0.6.0 — 21/12/2026
+
+### Novidades
+
+- Painel novo: lista de instâncias com contadores, busca, filtros, ordenação, ações em lote e
+  fotos de perfil (números mascarados por padrão); página da instância; página de Administração.
+- `POST /instances/{id}/key` (admin) gera uma chave de API nova para a instância (mostrada uma
+  vez).
+- `GET /instances` devolve `profileName`, `businessName` e `business`.
+
+## 0.5.2 — 20/12/2026
+
+### Novidades
+
+- Cartões de contato recebidos trazem `contacts: [{name, vcard}]`; mensagens com vários contatos
+  chegam como `contacts` em vez de `other`.
+- Localizações trazem `{latitude, longitude, name, address, url}`.
+
+## 0.5.1 — 20/12/2026
+
+### Novidades
+
+- Menções em texto e mídia para grupos: `"mentions": "all"` ou uma lista de números.
+- Figurinhas (WebP, estáticas ou animadas).
+- Editar, apagar e reagir só com o id da mensagem, para mensagens que este número enviou nos
+  últimos 3 dias.
+- Recusar uma chamada só com o id dela.
+
+## 0.5.0 — 20/12/2026
+
+### Novidades
+
+- "Digitando…" e "gravando áudio…" (`POST /chats/presence`) e marcar como lida
+  (`POST /chats/read`).
+- Chamadas: webhook `call.update`, `POST /calls/reject` e recusa automática com mensagem opcional
+  (`GET`/`PUT /settings`).
+- Cartões de contato (`POST /messages/contact`), fotos de perfil de contatos, grupos e canais,
+  troca da foto do grupo, prévia de convite de grupo.
+- Comunidades (criar, listar e vincular grupos) e Canais (listar, publicar texto e mídia).
+
+### Correções
+
+- O número de seguidores de um canal só aparece para donos e administradores.
+
+## 0.4.0 — 23/11/2026
+
+### Novidades
+
+- Painel web em inglês e português, embutido no binário.
+- Instalador de um comando para Linux com HTTPS automático, e imagem Docker publicada para amd64
+  e arm64.
+- Limites diários de envio pela idade da conexão, um limite separado para primeiras mensagens a
+  conversas novas, e pausa depois de falhas de envio seguidas (evento `send.paused`).
+- Fila de saída dos webhooks: os eventos sobrevivem a reinícios e a quedas do receptor, são
+  tentados de novo por cerca de 1 h 40 min, e os que desistem podem ser listados, reenviados ou
+  descartados. Todo evento tem um `id`.
+- `POST /contacts/check`; os envios vão para o número que o WhatsApp realmente tem (nono dígito
+  brasileiro).
+
+## 0.3.0 — 13/11/2026
+
+### Novidades
+
+- Grupos: criar, consultar, alterar, participantes (adicionar, remover, promover, rebaixar), links
+  de convite, entrar e sair; webhook `group.update`.
+
+## 0.2.0 — 13/11/2026
+
+### Novidades
+
+- Mídia: receber com download, enviar por URL ou base64 (imagem, vídeo, áudio, mensagem de voz,
+  documento).
+- Reações, confirmação `played`, respostas, editar e apagar para todos.
+- Fila de envio por instância com limites por minuto e por hora (429 com `Retry-After`).
+
+## 0.1.0 — 10/11/2026
+
+### Novidades
+
+- Instâncias com QR code ou código de pareamento, sessões guardadas no PostgreSQL.
+- Mensagens de texto, webhooks `message.received`, `message.status` e `connection.update`
+  assinados com HMAC-SHA256, chave de admin e chaves de API por instância (guardadas como hash).
+- `chatType` em `message.received`; `senderPn`/`chatPn` com o número de telefone quando o WhatsApp
+  usa um LID; política de endereços do webhook contra SSRF.

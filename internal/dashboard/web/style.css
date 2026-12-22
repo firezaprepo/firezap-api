@@ -162,3 +162,14 @@ ul.failures li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-
   .hide-sm { display: none; }
   .admin-row > .muted:first-child { width: 100%; }
 }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.ok { color: var(--ok); }
+ul.events { list-style: none; margin: 0; padding: 0; max-height: 70vh; overflow: auto; }
+ul.events li { border-bottom: 1px solid var(--line); }
+.event-line { display: flex; gap: 10px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; padding: 8px 12px; cursor: pointer; color: inherit; font: inherit; }
+.event-line:hover { background: var(--hover, rgba(127, 127, 127, .08)); }
+.event-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.tag { font-size: .8rem; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; white-space: nowrap; }
+pre.code { margin: 0 12px 10px; padding: 10px; background: var(--code-bg, rgba(127, 127, 127, .1)); border-radius: 6px; overflow: auto; max-height: 40vh; font-family: ui-monospace, Consolas, monospace; font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+a.button-link { display: inline-block; white-space: nowrap; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); text-decoration: none; color: var(--text); }
+a.button-link:hover { border-color: var(--brand); }

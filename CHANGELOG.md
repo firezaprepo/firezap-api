@@ -1,0 +1,141 @@
+# Changelog
+
+All notable changes to FireZAP API. Versions follow [Semantic Versioning](https://semver.org);
+while the version is 0.x, a minor version may change the API. Each version is a git tag
+(`vX.Y.Z`), a [GitHub release](https://github.com/firezaprepo/firezap-api/releases) and a Docker
+image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
+
+## [0.7.0] - 2026-12-22
+
+### Added
+- Documentation page served by the API at `/docs/`: the complete reference of every route, request,
+  response and webhook event, with examples, plus guides, in English and Portuguese (Brazil). The
+  OpenAPI 3.1 file is at `/docs/openapi.json`.
+- Global webhook (admin key): `GET`/`PUT /webhook` sets one URL that receives the events of every
+  instance, in addition to each instance's own webhook, with its own secret, outbox and retries;
+  `GET /webhook/failures` and `POST /webhook/failures/retry|discard` for the events that gave up.
+- Live event monitor with Server-Sent Events: `GET /instances/{id}/events` and `GET /events`
+  (admin), the same JSON a webhook receives, even when no webhook is set. The last 50 events of
+  each instance are kept in memory and replayed first (`?history=0` skips them).
+- MCP server at `POST /mcp` (Model Context Protocol, Streamable HTTP): AI agents use the API as
+  tools — send text and media, react, edit, delete, check numbers, mark as read, typing, groups.
+  Every tool runs the matching REST route, so the same validation and sending limits apply.
+- `GET /metrics` (admin key) in the Prometheus text format: instances by status, sending activity,
+  webhook queues, events by name and database health. No message content, no phone numbers.
+- Dashboard: an **Events** page with the live monitor, a global webhook form and the MCP
+  connection settings in Administration, links to the documentation page.
+- `DB_CONNECT_TIMEOUT_SECONDS` (default 120): at start the server waits for the database instead of
+  exiting at once.
+
+### Fixed
+- A pairing request that times out answers 504 instead of 500 "internal error".
+- Retrying or discarding failed webhook events accepts an empty body sent in chunks.
+- Failed webhook events carry the `instance` they came from (useful in the global webhook's list).
+
+## [0.6.3] - 2026-12-22
+
+### Changed
+- Dashboard uses the FireZAP logo in the header and as the tab icon.
+
+## [0.6.2] - 2026-12-21
+
+### Added
+- Video notes arrive as `video` with `media.videoNote` and can be downloaded.
+- Live locations arrive as `location` with `location.live` (the starting point only).
+- Polls (all versions) arrive as `poll` with `{name, options, selectable}`; events and group
+  invites arrive as `event` and `group_invite` with the name in `text`.
+- Anything still unknown arrives as `other` with the WhatsApp field name in `rawType`.
+
+### Changed
+- Encrypted poll votes and event answers, encrypted reactions, album headers and pin changes are no
+  longer delivered as messages.
+
+## [0.6.1] - 2026-12-21
+
+### Added
+- `DEVICE_NAME` (default "FireZAP"): the name the phone shows under Linked devices, instead of
+  "Other device". Numbers already linked keep their old name until linked again.
+
+## [0.6.0] - 2026-12-21
+
+### Added
+- New dashboard: instance list with counters, search, filters, sorting, bulk actions and profile
+  photos (numbers masked by default); an instance page; an Administration page.
+- `POST /instances/{id}/key` (admin) issues a new API key for an instance (shown once).
+- `GET /instances` returns `profileName`, `businessName` and `business`.
+
+## [0.5.2] - 2026-12-20
+
+### Added
+- Received contact cards carry `contacts: [{name, vcard}]`; messages with several contacts arrive
+  as `contacts` instead of `other`.
+- Locations carry `{latitude, longitude, name, address, url}`.
+
+## [0.5.1] - 2026-12-20
+
+### Added
+- Mentions in text and media to groups: `"mentions": "all"` or a list of numbers.
+- Stickers (WebP, static or animated).
+- Edit, delete and react by message id alone for messages this number sent in the last 3 days.
+- Reject a call by its id alone.
+
+## [0.5.0] - 2026-12-20
+
+### Added
+- "Typing…" and "recording audio…" (`POST /chats/presence`) and mark as read (`POST /chats/read`).
+- Calls: `call.update` webhook, `POST /calls/reject` and automatic rejection with an optional
+  message (`GET`/`PUT /settings`).
+- Contact cards (`POST /messages/contact`), profile photos of contacts, groups and channels, group
+  photo change, group invite preview.
+- Communities (create, list and link groups) and Channels (list, post text and media).
+
+### Fixed
+- The subscriber count of a channel is shown only for owners and admins.
+
+## [0.4.0] - 2026-11-23
+
+### Added
+- Web dashboard in English and Portuguese (Brazil), built into the binary.
+- One-command installer for Linux with automatic HTTPS, and a published Docker image for amd64 and
+  arm64.
+- Daily sending limits by the age of the link, a separate limit for first messages to new chats,
+  and a pause after failed sends in a row (`send.paused` event).
+- Webhook outbox: events survive restarts and receiver downtime, are retried for about 1 h 40 min,
+  and the ones that give up can be listed, sent again or discarded. Every event has an `id`.
+- `POST /contacts/check`; sends go to the number WhatsApp really has (Brazilian ninth digit).
+
+## [0.3.0] - 2026-11-13
+
+### Added
+- Groups: create, read, update, participants (add, remove, promote, demote), invite links, join and
+  leave; `group.update` webhook.
+
+## [0.2.0] - 2026-11-13
+
+### Added
+- Media: receive with download, send by URL or base64 (images, video, audio, voice notes,
+  documents).
+- Reactions, `played` receipts, replies, edit and delete for everyone.
+- Per-instance send queue with per-minute and per-hour limits (429 with `Retry-After`).
+
+## [0.1.0] - 2026-11-10
+
+### Added
+- Instances with QR code or pairing code, sessions stored in PostgreSQL.
+- Text messages, `message.received`, `message.status` and `connection.update` webhooks signed with
+  HMAC-SHA256, admin key and per-instance API keys (stored as hashes).
+- `chatType` in `message.received`; `senderPn`/`chatPn` with the phone number when WhatsApp uses a
+  LID; webhook address policy against SSRF.
+
+[0.7.0]: https://github.com/firezaprepo/firezap-api/compare/v0.6.3...v0.7.0
+[0.6.3]: https://github.com/firezaprepo/firezap-api/compare/v0.6.2...v0.6.3
+[0.6.2]: https://github.com/firezaprepo/firezap-api/compare/v0.6.1...v0.6.2
+[0.6.1]: https://github.com/firezaprepo/firezap-api/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/firezaprepo/firezap-api/compare/v0.5.2...v0.6.0
+[0.5.2]: https://github.com/firezaprepo/firezap-api/compare/v0.5.1...v0.5.2
+[0.5.1]: https://github.com/firezaprepo/firezap-api/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/firezaprepo/firezap-api/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/firezaprepo/firezap-api/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/firezaprepo/firezap-api/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/firezaprepo/firezap-api/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/firezaprepo/firezap-api/releases/tag/v0.1.0

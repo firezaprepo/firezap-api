@@ -2,7 +2,8 @@
 // admin key typed by the user. Every value that comes from the API is written with textContent
 // (never parsed as HTML), and the server sends a strict Content-Security-Policy.
 //
-// Views (hash routes): #/instances (list), #/instances/<id> (one instance), #/admin.
+// Views (hash routes): #/instances (list), #/instances/<id> (one instance), #/events (live events,
+// #/events/<id> for one instance), #/admin.
 "use strict";
 
 const KEY_STORE = "fz.adminKey"; // sessionStorage: forgotten when the tab closes
@@ -136,7 +137,8 @@ function signOut(message) {
   store("session", "del", KEY_STORE);
   clearInterval(refreshTimer);
   closeDialog();
-  for (const id of ["view-instances", "view-detail", "view-admin", "nav", "logout", "server-state"]) $(id).hidden = true;
+  stopMonitor();
+  for (const id of ["view-instances", "view-detail", "view-events", "view-admin", "nav", "logout", "server-state"]) $(id).hidden = true;
   $("login").hidden = false;
   $("admin-key").value = "";
   const err = $("login-error");
@@ -148,6 +150,8 @@ function signOut(message) {
 function currentRoute() {
   const h = location.hash.replace(/^#\/?/, "");
   if (h === "admin") return { view: "admin" };
+  const ev = h.match(/^events(?:\/(.+))?$/);
+  if (ev) return { view: "events", id: ev[1] ? decodeURIComponent(ev[1]) : "" };
   const m = h.match(/^instances\/(.+)$/);
   if (m) return { view: "detail", id: decodeURIComponent(m[1]) };
   return { view: "instances" };
@@ -159,11 +163,15 @@ function render() {
   $("view-instances").hidden = r.view !== "instances";
   $("view-detail").hidden = r.view !== "detail";
   $("view-admin").hidden = r.view !== "admin";
-  $("nav-instances").classList.toggle("active", r.view !== "admin");
+  $("view-events").hidden = r.view !== "events";
+  $("nav-instances").classList.toggle("active", r.view === "instances" || r.view === "detail");
+  $("nav-events").classList.toggle("active", r.view === "events");
   $("nav-admin").classList.toggle("active", r.view === "admin");
   renderServerState();
+  if (r.view !== "events") stopMonitor();
   if (r.view === "instances") renderList();
   else if (r.view === "detail") renderDetail(r.id);
+  else if (r.view === "events") renderEvents(r.id);
   else renderAdmin();
 }
 
@@ -433,6 +441,7 @@ function renderDetail(id) {
         t("whState"), webhookSummary(i)),
         el("div", { class: "actions" },
           el("button", { onclick: () => webhookDialog(i) }, t("setWebhook")),
+          el("a", { class: "button-link", href: "#/events/" + encodeURIComponent(i.id) }, t("liveEvents")),
           w.failed ? el("button", { onclick: () => failuresDialog(i) }, t("whSee")) : null)),
       section(t("calls"), facts(
         t("rejectCalls"), st.rejectCalls ? t("yes") : t("no"),
@@ -491,6 +500,20 @@ function renderAdmin() {
   const total = instances.length;
   const on = instances.filter((i) => i.status === "connected").length;
   const version = cfg.version || t("none");
+  const globalState = el("div", { class: "muted small" }, t("globalWebhookHelp"));
+  const globalRow = el("div", { class: "admin-row" }, el("div", {}, el("strong", {}, t("globalWebhook")), globalState),
+    el("button", { type: "button", onclick: () => globalWebhookDialog() }, t("configure")));
+  api("GET", "/webhook").then((g) => {
+    if (!g) return;
+    const parts = [g.url ? t("globalOn", { url: g.url }) : t("globalOff")];
+    if (g.pending) parts.push(t("whPending", { n: g.pending }));
+    if (g.failed) parts.push(t("whFailed", { n: g.failed }));
+    globalState.textContent = parts.join(" · ");
+    globalState.dataset.url = g.url || "";
+    if (g.failed && !globalRow.querySelector(".fails")) {
+      globalRow.append(el("button", { type: "button", class: "fails", onclick: () => failuresDialog(null) }, t("whSee")));
+    }
+  }).catch(() => { /* older server or no permission: keep the help text */ });
 
   box.replaceChildren(
     el("h1", {}, t("admin")),
@@ -501,12 +524,13 @@ function renderAdmin() {
       el("p", { class: "muted small pad" }, t("adminKeyHelp"))),
     el("h2", { class: "group" }, t("forAll")),
     el("div", { class: "card list" },
-      el("div", { class: "admin-row" }, el("div", {}, el("strong", {}, t("globalWebhook")), el("div", { class: "muted small" }, t("globalWebhookHelp"))),
-        el("span", { class: "soon" }, t("soon"))),
+      globalRow,
+      el("div", { class: "admin-row" }, el("div", {}, el("strong", {}, t("liveEvents")), el("div", { class: "muted small" }, t("liveEventsHelp"))),
+        el("a", { class: "button-link", href: "#/events" }, t("open"))),
       el("div", { class: "admin-row" }, el("div", {}, el("strong", {}, t("mcp")), el("div", { class: "muted small" }, t("mcpHelp"))),
-        el("span", { class: "soon" }, t("soon"))),
+        el("button", { type: "button", onclick: mcpDialog }, t("mcpHow"))),
       el("div", { class: "admin-row" }, el("div", {}, el("strong", {}, t("apiDocs")), el("div", { class: "muted small" }, t("apiDocsHelp"))),
-        el("a", { href: REPO + "#readme", rel: "noopener noreferrer", target: "_blank" }, t("open") + " ↗"))),
+        el("a", { href: "/docs/", rel: "noopener", target: "_blank" }, t("open") + " ↗"))),
     el("h2", { class: "group" }, t("server")),
     el("div", { class: "card list" },
       adminRow(t("host"), el("code", { class: "mono" }, location.host)),
@@ -516,6 +540,155 @@ function renderAdmin() {
       adminRow(t("defaultLanguage"), cfg.defaultLanguage === "pt-BR" ? "Português (Brasil)" : "English"),
       adminRow(t("license"), el("a", { href: REPO + "/blob/main/LICENSE", rel: "noopener noreferrer", target: "_blank" }, "Apache 2.0"))),
     el("p", { class: "muted small" }, t("freeNote")));
+}
+
+function globalWebhookDialog() {
+  const current = (document.querySelector("#view-admin [data-url]") || {}).dataset || {};
+  const url = el("input", { id: "f-url", type: "url", placeholder: "https://", autocomplete: "off", spellcheck: "false" });
+  url.value = current.url || "";
+  const secret = el("input", { id: "f-secret", type: "password", autocomplete: "new-password", spellcheck: "false" });
+  openDialog(t("globalWebhook"), el("p", { class: "muted small" }, t("globalWebhookLong")), form([
+    field("f-url", t("webhookUrlEdit"), url),
+    field("f-secret", t("webhookSecret"), secret, t("webhookSecretHelp")),
+  ], t("save"), async () => {
+    const res = await api("PUT", "/webhook", { url: url.value.trim(), secret: secret.value });
+    render();
+    if (res.secret) {
+      openDialog(t("globalWebhook"), el("p", { class: "notice" }, t("secretOnce")), secretBox(res.secret),
+        el("button", { class: "primary", onclick: closeDialog }, t("done")));
+    } else {
+      closeDialog();
+      toast(t("saved"));
+    }
+  }));
+}
+
+function mcpDialog() {
+  const endpoint = location.origin + "/mcp";
+  const config = JSON.stringify({ mcpServers: { firezap: { type: "http", url: endpoint,
+    headers: { Authorization: "Bearer " + t("mcpKeyPlaceholder") } } } }, null, 2);
+  openDialog(t("mcp"),
+    el("p", {}, t("mcpIntro")),
+    el("p", { class: "muted small" }, t("mcpEndpoint")),
+    secretBox(endpoint),
+    el("p", { class: "muted small" }, t("mcpConfig")),
+    el("pre", { class: "code" }, config),
+    el("p", { class: "notice" }, t("mcpKeyAdvice")),
+    el("div", { class: "row" },
+      el("a", { href: "/docs/#guide/07-mcp", target: "_blank", rel: "noopener" }, t("mcpGuide") + " ↗"),
+      el("button", { class: "primary", onclick: closeDialog }, t("done"))));
+}
+
+// ── Live events ──────────────────────────────────────────────────────────────
+// The monitor reads GET /events (or /instances/<id>/events), a Server-Sent Events stream. It
+// uses fetch instead of EventSource so the key travels in the Authorization header: a key in
+// the URL would end up in proxy and server logs.
+const MAX_EVENTS = 300;
+let monitor = null; // { id, ctrl, paused, list, box, state, retry }
+
+function stopMonitor() {
+  if (!monitor) return;
+  monitor.stopped = true;
+  clearTimeout(monitor.retry);
+  try { monitor.ctrl.abort(); } catch (_) { /* already closed */ }
+  monitor = null;
+}
+
+function renderEvents(id) {
+  if (monitor && monitor.id === id && !monitor.stopped) return; // already open: keep the list
+  stopMonitor();
+  const box = $("view-events");
+  const state = el("span", { class: "muted small" }, t("evConnecting"));
+  const pick = el("select", { "aria-label": t("instance") },
+    el("option", { value: "" }, t("evAll")),
+    ...instances.map((i) => el("option", { value: i.id }, i.name || i.id)));
+  pick.value = id;
+  pick.addEventListener("change", () => { location.hash = pick.value ? "#/events/" + encodeURIComponent(pick.value) : "#/events"; });
+  const pause = el("button", { type: "button" }, t("evPause"));
+  const clear = el("button", { type: "button" }, t("evClear"));
+  const list = el("ul", { class: "events" });
+  const m = { id, ctrl: new AbortController(), paused: false, list, state, held: [], stopped: false };
+  monitor = m;
+  pause.addEventListener("click", () => {
+    m.paused = !m.paused;
+    pause.textContent = m.paused ? t("evResume") : t("evPause");
+    if (!m.paused) { for (const e of m.held) addEvent(m, e); m.held = []; }
+  });
+  clear.addEventListener("click", () => list.replaceChildren());
+  put(box,
+    el("h1", {}, t("liveEvents")),
+    el("p", { class: "muted" }, t("liveEventsHelp")),
+    el("div", { class: "toolbar" }, pick, pause, clear, state),
+    el("div", { class: "card" }, list),
+    el("p", { class: "muted small" }, t("evNote")));
+  openStream(m);
+}
+
+async function openStream(m) {
+  const path = m.id ? inst(m.id) + "/events" : "/events";
+  m.ctrl = new AbortController();
+  try {
+    const res = await fetch(path, { headers: { Authorization: "Bearer " + adminKey }, cache: "no-store", credentials: "omit", signal: m.ctrl.signal });
+    if (res.status === 401) { signOut(t("badKey")); return; }
+    if (!res.ok || !res.body) throw new Error(String(res.status));
+    m.state.textContent = t("evLive");
+    m.state.className = "small ok";
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let cut;
+      while ((cut = buf.indexOf("\n\n")) >= 0) {
+        const block = buf.slice(0, cut);
+        buf = buf.slice(cut + 2);
+        let name = "", data = "";
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event: ")) name = line.slice(7);
+          else if (line.startsWith("data: ")) data += line.slice(6);
+        }
+        if (!data) continue;
+        let env;
+        try { env = JSON.parse(data); } catch (_) { continue; }
+        if (m.paused) { m.held.push(env); if (m.held.length > MAX_EVENTS) m.held.shift(); } else addEvent(m, env, name);
+      }
+    }
+  } catch (_) { /* network drop or abort */ }
+  if (m.stopped) return;
+  m.state.textContent = t("evReconnecting");
+  m.state.className = "muted small";
+  m.retry = setTimeout(() => { if (!m.stopped) openStream(m); }, 3000);
+}
+
+// maskDigits hides long digit runs (phone numbers) while the privacy switch is on.
+const maskDigits = (txt) => (privacy ? txt.replace(/\d{10,15}/g, (d) => d.slice(0, 4) + "****" + d.slice(-2)) : txt);
+
+function eventSummary(env) {
+  const d = env.data || {};
+  if (env.event === "message.received") {
+    const who = d.fromMe ? t("evMe") : (d.pushName || shownPhone(d.senderPn || d.chatPn || d.chat));
+    const what = d.text ? d.text : "[" + (d.type || "?") + "]";
+    return who + ": " + maskDigits(String(what)).slice(0, 140);
+  }
+  if (env.event === "connection.update") return String(d.status || "");
+  if (env.event === "message.status") return [d.status, (d.ids || []).length + " msg"].filter(Boolean).join(" · ");
+  return maskDigits(JSON.stringify(d)).slice(0, 140);
+}
+
+function addEvent(m, env) {
+  const when = env.timestamp ? new Date(env.timestamp).toLocaleTimeString(lang) : "";
+  const owner = byId(env.instance);
+  const pre = el("pre", { class: "code", hidden: true }, maskDigits(JSON.stringify(env, null, 2)));
+  const row = el("li", {},
+    el("button", { type: "button", class: "event-line", onclick: () => { pre.hidden = !pre.hidden; } },
+      el("span", { class: "muted mono" }, when),
+      m.id ? null : el("span", { class: "tag" }, owner ? owner.name || owner.id : env.instance),
+      el("strong", {}, env.event),
+      el("span", { class: "event-sum" }, eventSummary(env))),
+    pre);
+  m.list.prepend(row);
+  while (m.list.children.length > MAX_EVENTS) m.list.lastChild.remove();
 }
 
 // ── Dialog ───────────────────────────────────────────────────────────────────
@@ -672,20 +845,22 @@ function webhookDialog(i) {
   }));
 }
 
+// failuresDialog(null) shows the failures of the global webhook.
 async function failuresDialog(i) {
+  const base = i ? inst(i.id) + "/webhook" : "/webhook";
   let data;
-  try { data = await api("GET", inst(i.id) + "/webhook/failures?limit=100"); } catch (e) { toast(e.message); return; }
+  try { data = await api("GET", base + "/failures?limit=100"); } catch (e) { toast(e.message); return; }
   const list = (data && data.failures) || [];
   const when = (v) => (v ? new Date(v).toLocaleString(lang) : "");
   const act = async (what) => {
     try {
-      const res = await api("POST", inst(i.id) + "/webhook/failures/" + what);
+      const res = await api("POST", base + "/failures/" + what);
       closeDialog();
       toast(what === "retry" ? t("whRequeued", { n: res.requeued }) : t("whDiscarded", { n: res.discarded }));
-      refresh();
+      if (i) refresh(); else render();
     } catch (e) { toast(e.message); }
   };
-  openDialog(t("whFailuresTitle", { id: i.id }),
+  openDialog(t("whFailuresTitle", { id: i ? i.id : t("globalWebhook") }),
     el("p", { class: "muted small" }, t("whFailuresHelp")),
     list.length ? el("ul", { class: "failures" }, ...list.map((f) =>
       el("li", {}, el("strong", {}, f.event), " · ", when(f.failedAt || f.createdAt), " · ", t("whAttempts", { n: f.attempts }),

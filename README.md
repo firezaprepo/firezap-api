@@ -28,6 +28,7 @@
 - [Configuration](#configuration)
 - [API overview](#api-overview)
 - [Webhooks](#webhooks)
+- [Global webhook and live events](#global-webhook-and-live-events)
 - [Media](#media)
 - [Reactions](#reactions)
 - [Replies, edits and deletes](#replies-edits-and-deletes)
@@ -36,6 +37,7 @@
 - [Chats, contacts and calls](#chats-contacts-and-calls)
 - [Sending limits](#sending-limits)
 - [Dashboard](#dashboard)
+- [AI agents (MCP)](#ai-agents-mcp)
 - [Responsible use](#responsible-use)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
@@ -95,7 +97,9 @@ Planned for the first releases:
 
 **Integrations**
 - Webhooks for every event, with signature verification and an outbox: nothing is lost when the server restarts or the receiver is down, and events that give up can be sent again
-- REST API with an OpenAPI (Swagger) specification
+- A global webhook that receives the events of every instance, and a live event monitor (Server-Sent Events) that works even without a webhook
+- REST API with an OpenAPI 3.1 specification and a documentation page served by the API itself at `/docs/`
+- MCP server at `/mcp`: AI agents (Claude, ChatGPT, Cursor…) use the API as tools
 - API keys per instance and a global admin key
 
 **Dashboard**
@@ -202,6 +206,7 @@ All settings come from environment variables (`.env`). The full list will live i
 | `TZ` | Time zone of the day used by the daily limits (e.g. `America/Sao_Paulo`) | `UTC` |
 | `WEBHOOK_TIMEOUT` | Webhook request timeout, in seconds | `10` |
 | `WEBHOOK_FAILED_RETENTION_HOURS` | How long events that could not be delivered are kept to be sent again (`0` = drop them) | `72` |
+| `DB_CONNECT_TIMEOUT_SECONDS` | How long the server keeps trying to reach the database when it starts | `120` |
 | `WEBHOOK_ALLOW_PRIVATE` | Allow webhooks to loopback and private networks (same host or Docker network). Keep `false` if other people can set webhooks; cloud metadata stays blocked | `false` |
 | `DEFAULT_LANGUAGE` | Dashboard language: `en` or `pt-BR` | `en` |
 | `DEVICE_NAME` | Name the phone shows under "Linked devices" (up to 50 characters). Sent when a number is linked: numbers already linked keep their old name until linked again | `FireZAP` |
@@ -214,7 +219,9 @@ All settings come from environment variables (`.env`). The full list will live i
 ## API overview
 
 All requests use `Authorization: Bearer <key>` — the admin key for admin routes, or the
-instance key for instance routes. The complete reference will be published as an OpenAPI file.
+instance key for instance routes. The complete reference — every route, request, response and
+event, with examples, in English and Portuguese — is served by the API at **`/docs/`**, and the
+OpenAPI 3.1 file at `/docs/openapi.json`.
 
 | Method | Route | Description |
 |---|---|---|
@@ -310,6 +317,33 @@ is not a message history.
 Delivery is **at least once**: an event whose answer was lost may arrive twice. Every event has a
 unique `id` — ignore an `id` you already processed. `GET /instances/{id}` shows `webhook.pending`
 and `webhook.failed`.
+
+## Global webhook and live events
+
+**Global webhook.** With the admin key, `PUT /webhook` sets one URL that receives the events of
+**every** instance, in addition to each instance's own webhook — the way a platform that hosts
+many numbers wants it. Same envelope (the `instance` field says which instance), same outbox and
+retries, its own secret (generated and shown once when you leave it empty). `GET /webhook` shows
+it with the `pending` and `failed` counts; `GET /webhook/failures`, `POST /webhook/failures/retry`
+and `POST /webhook/failures/discard` work like the per-instance ones. An empty `url` turns it off.
+
+**Live events.** `GET /instances/{id}/events` (instance or admin key) and `GET /events` (admin
+key, every instance) stream events as they happen with Server-Sent Events — the same JSON a
+webhook receives, even when no webhook is set. The last 50 events of each instance are replayed
+first (`?history=0` skips them); they are kept in memory only. The dashboard has a **Events**
+page built on it.
+
+```bash
+curl -N -H "Authorization: Bearer $KEY" https://api.example.com/instances/store-1/events
+```
+
+The key goes in the `Authorization` header, never in the URL (URLs end up in logs), so in a
+browser read the stream with `fetch()` instead of `EventSource`.
+
+**Metrics.** `GET /metrics` (admin key) answers in the Prometheus text format: instances by
+status, each instance connected or not, messages sent in the last hour and today, send queue,
+paused sending, webhook events pending and failed, events emitted by name and whether the
+database answers. No message content and no phone numbers — instances appear by id.
 
 ## Media
 
@@ -555,6 +589,29 @@ Planned: a global webhook (every instance's events at one URL), MCP, recent logs
 The interface is available in **English** and **Portuguese (Brazil)** — choose it in the
 dashboard or set `DEFAULT_LANGUAGE`.
 
+## AI agents (MCP)
+
+`POST /mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server (Streamable
+HTTP). Add it to an MCP client with an API key:
+
+```json
+{
+  "mcpServers": {
+    "firezap": {
+      "type": "http",
+      "url": "https://api.example.com/mcp",
+      "headers": { "Authorization": "Bearer <instance API key>" }
+    }
+  }
+}
+```
+
+Tools: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete_message`,
+`check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `get_instance` and,
+with the admin key, `list_instances` (every other tool then takes an `instance` argument). Each
+tool runs the same REST route, so the same validation and sending limits apply. Prefer an
+instance key: the agent then reaches only that number.
+
 ## Responsible use
 
 > [!CAUTION]
@@ -585,6 +642,11 @@ and the GDPR (EU).
 
 ## Roadmap
 
+Every version is a git tag `vX.Y.Z`, a [release](https://github.com/firezaprepo/firezap-api/releases)
+with its notes and a Docker image `ghcr.io/firezaprepo/firezap-api:X.Y.Z` (from 0.4.0 on); what
+changed in each one is in [CHANGELOG.md](CHANGELOG.md). `latest` follows `main`; to stay on a
+version, install with `--version X.Y.Z` (or set `FZ_VERSION` in `.env`).
+
 - [x] **v0.1** — Instances (QR and pairing code), text messages, receiving messages, webhooks, persistent sessions
 - [x] **v0.2** — Media, audio, reactions, receipts, send queue with rate limits
 - [x] **v0.3** — Groups (create, manage participants, invite links)
@@ -592,8 +654,10 @@ and the GDPR (EU).
 - [x] **v0.5** — Typing indicator, mark as read, calls (events and rejection), contact cards, profile and group photos, invite preview, communities and channels
 - [x] **v0.5.1** — Mentions (everyone or a list), stickers, edit/delete/react by message id alone, reject a call by its id
 - [x] **v0.5.2** — Received contact cards carry the vCard (and lists of contacts are delivered), locations carry coordinates and address
-- [ ] **v0.6** — Cloud API (official) mode behind the same endpoints
-- [ ] **v1.0** — OpenAPI reference, Docker image, production hardening
+- [x] **v0.6** — New dashboard, device name on the phone, video notes, live locations, polls, events and group invites
+- [x] **v0.7** — Documentation page at `/docs/` with the OpenAPI 3.1 reference, global webhook, live event monitor, MCP server, waiting for the database at start
+- [ ] **v0.8** — Cloud API (official) mode behind the same endpoints
+- [ ] **v1.0** — Production hardening
 
 Ideas and priorities are discussed in [Issues](https://github.com/firezaprepo/firezap-api/issues).
 

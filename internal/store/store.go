@@ -161,6 +161,9 @@ func (s *Store) SetSettings(ctx context.Context, id string, st Settings) error {
 		id, st.RejectCalls, st.RejectCallMessage)
 }
 
+// Ping checks that the database answers.
+func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
+
 // Delete removes the instance record.
 func (s *Store) Delete(ctx context.Context, id string) error {
 	return s.exec(ctx, `DELETE FROM fz_instances WHERE id = $1`, id)

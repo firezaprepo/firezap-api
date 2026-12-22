@@ -1,4 +1,5 @@
-// Package webhook delivers instance events to the URL configured by the user.
+// Package webhook delivers instance events to the URL configured by the user, and to the
+// global webhook (set with the admin key) that receives the events of every instance.
 //
 // Every request carries an X-FireZAP-Signature header ("sha256=" + HMAC-SHA256 of the body
 // with the webhook secret), so the receiver can confirm it came from this server. Events are
@@ -17,6 +18,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 )
 
@@ -65,6 +67,9 @@ type Dispatcher struct {
 	wake      chan struct{} // nudges Run when an event is written
 	// outboxRetries replaces Retries when set (tests).
 	outboxRetries []time.Duration
+
+	global  atomic.Pointer[Target] // the webhook that receives every instance's events
+	monitor *Monitor               // live viewers of the events (GET /events)
 }
 
 // NewDispatcher creates a dispatcher with the given request timeout. Every connection is
@@ -77,7 +82,30 @@ func NewDispatcher(timeout time.Duration, log *slog.Logger, policy AddressPolicy
 		log:         log,
 		retryDelays: []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second},
 		wake:        make(chan struct{}, 1),
+		monitor:     NewMonitor(),
 	}
+}
+
+// SetGlobal sets the webhook that receives the events of every instance (an empty URL turns
+// it off). Events already waiting in the outbox go to the address set now.
+func (d *Dispatcher) SetGlobal(t Target) {
+	d.global.Store(&t)
+}
+
+// Global returns the global webhook (empty URL when there is none).
+func (d *Dispatcher) Global() Target {
+	if t := d.global.Load(); t != nil {
+		return *t
+	}
+	return Target{}
+}
+
+// Monitor returns the live event monitor (nil without a dispatcher).
+func (d *Dispatcher) Monitor() *Monitor {
+	if d == nil {
+		return nil
+	}
+	return d.monitor
 }
 
 // WithQueue makes events go through an outbox; call Run to deliver it. retention is how long
@@ -90,11 +118,13 @@ func (d *Dispatcher) WithQueue(q Queue, retention time.Duration) *Dispatcher {
 // Policy returns the address policy, so the HTTP layer validates URLs with the same rule.
 func (d *Dispatcher) Policy() AddressPolicy { return d.policy }
 
-// Send delivers the event in the background. It writes it to the outbox (a quick database
-// insert) and returns; if the outbox cannot take it, the event is sent from memory instead, so
-// a database hiccup delays nothing.
+// Send publishes the event to the monitor and delivers it in the background to the instance's
+// webhook (target) and to the global webhook, each with its own signature. Delivery writes the
+// event to the outbox (a quick database insert) and returns; if the outbox cannot take it, the
+// event is sent from memory instead, so a database hiccup delays nothing. Both copies carry the
+// same event id.
 func (d *Dispatcher) Send(target Target, evt Event) {
-	if target.URL == "" {
+	if d == nil { // tests and tools that run without a dispatcher
 		return
 	}
 	if evt.ID == "" {
@@ -105,9 +135,19 @@ func (d *Dispatcher) Send(target Target, evt Event) {
 		d.log.Error("webhook: encode event", "instance", evt.Instance, "event", evt.Event, "error", err)
 		return
 	}
+	d.monitor.Publish(evt.Instance, evt.Event, body)
+	if target.URL != "" {
+		d.enqueue(target, evt, body, false)
+	}
+	if global := d.Global(); global.URL != "" {
+		d.enqueue(global, evt, body, true)
+	}
+}
+
+func (d *Dispatcher) enqueue(target Target, evt Event, body []byte, global bool) {
 	if d.queue != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		err := d.queue.Enqueue(ctx, evt.Instance, evt.ID, evt.Event, body)
+		err := d.queue.Enqueue(ctx, evt.Instance, evt.ID, evt.Event, global, body)
 		cancel()
 		if err == nil {
 			select {
@@ -116,7 +156,8 @@ func (d *Dispatcher) Send(target Target, evt Event) {
 			}
 			return
 		}
-		d.log.Error("webhook: outbox unavailable, sending from memory", "instance", evt.Instance, "event", evt.Event, "error", err)
+		d.log.Error("webhook: outbox unavailable, sending from memory", "instance", evt.Instance, "event", evt.Event,
+			"global", global, "error", err)
 	}
 	go d.deliver(target, evt, body)
 }

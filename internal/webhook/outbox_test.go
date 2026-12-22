@@ -30,18 +30,21 @@ type memItem struct {
 	errMsg string
 }
 
+// globalKey is the key of the global webhook in memQueue.targets.
+const globalKey = "*global*"
+
 func newMemQueue(targets map[string]Target) *memQueue {
 	return &memQueue{items: map[int64]*memItem{}, targets: targets}
 }
 
-func (q *memQueue) Enqueue(_ context.Context, inst, _, event string, body []byte) error {
+func (q *memQueue) Enqueue(_ context.Context, inst, _, event string, global bool, body []byte) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.enqueueErr != nil {
 		return q.enqueueErr
 	}
 	q.next++
-	q.items[q.next] = &memItem{Item: Item{ID: q.next, Instance: inst, Event: event, Body: body}, due: time.Now()}
+	q.items[q.next] = &memItem{Item: Item{ID: q.next, Instance: inst, Event: event, Global: global, Body: body}, due: time.Now()}
 	return nil
 }
 
@@ -57,6 +60,9 @@ func (q *memQueue) Claim(_ context.Context, limit int, lease time.Duration) ([]I
 		it.due = time.Now().Add(lease)
 		c := it.Item
 		c.Target = q.targets[it.Instance]
+		if it.Global {
+			c.Target = q.targets[globalKey]
+		}
 		out = append(out, c)
 	}
 	return out, nil

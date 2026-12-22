@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/firezaprepo/firezap-api/internal/webhook"
@@ -27,6 +29,14 @@ CREATE TABLE IF NOT EXISTS fz_webhook_outbox (
 );
 CREATE INDEX IF NOT EXISTS fz_webhook_outbox_due_idx ON fz_webhook_outbox (next_attempt_at) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS fz_webhook_outbox_instance_idx ON fz_webhook_outbox (instance_id, status);
+-- A copy for the global webhook (the one set with the admin key that receives every instance's
+-- events). It keeps the instance_id of the event, so deleting an instance drops its copies too.
+ALTER TABLE fz_webhook_outbox ADD COLUMN IF NOT EXISTS global BOOLEAN NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS fz_global_webhook (
+	id     BOOLEAN PRIMARY KEY DEFAULT true CHECK (id),
+	url    TEXT NOT NULL DEFAULT '',
+	secret TEXT NOT NULL DEFAULT ''
+);
 `
 
 // Outbox is the PostgreSQL side of webhook.Queue.
@@ -35,11 +45,29 @@ type Outbox struct{ s *Store }
 // Outbox returns the webhook outbox kept in the same database.
 func (s *Store) Outbox() *Outbox { return &Outbox{s: s} }
 
-// Enqueue stores an event to be delivered.
-func (o *Outbox) Enqueue(ctx context.Context, instanceID, eventID, event string, body []byte) error {
+// Enqueue stores an event to be delivered (global = the copy for the global webhook).
+func (o *Outbox) Enqueue(ctx context.Context, instanceID, eventID, event string, global bool, body []byte) error {
 	_, err := o.s.db.ExecContext(ctx,
-		`INSERT INTO fz_webhook_outbox (instance_id, event_id, event, body) VALUES ($1, $2, $3, $4)`,
-		instanceID, eventID, event, body)
+		`INSERT INTO fz_webhook_outbox (instance_id, event_id, event, global, body) VALUES ($1, $2, $3, $4, $5)`,
+		instanceID, eventID, event, global, body)
+	return err
+}
+
+// GlobalWebhook returns the global webhook (empty URL when none is set).
+func (s *Store) GlobalWebhook(ctx context.Context) (webhook.Target, error) {
+	var t webhook.Target
+	err := s.db.QueryRowContext(ctx, `SELECT url, secret FROM fz_global_webhook WHERE id`).Scan(&t.URL, &t.Secret)
+	if errors.Is(err, sql.ErrNoRows) {
+		return webhook.Target{}, nil
+	}
+	return t, err
+}
+
+// SetGlobalWebhook stores the global webhook (an empty URL turns it off).
+func (s *Store) SetGlobalWebhook(ctx context.Context, url, secret string) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO fz_global_webhook (id, url, secret) VALUES (true, $1, $2)
+		ON CONFLICT (id) DO UPDATE SET url = EXCLUDED.url, secret = EXCLUDED.secret`, url, secret)
 	return err
 }
 
@@ -56,10 +84,13 @@ func (o *Outbox) Claim(ctx context.Context, limit int, lease time.Duration) ([]w
 		), claimed AS (
 			UPDATE fz_webhook_outbox o SET next_attempt_at = now() + make_interval(secs => $2)
 			FROM due WHERE o.id = due.id
-			RETURNING o.id, o.instance_id, o.event, o.body, o.attempts
+			RETURNING o.id, o.instance_id, o.event, o.body, o.attempts, o.global
 		)
-		SELECT c.id, c.instance_id, c.event, c.body, c.attempts, i.webhook_url, i.webhook_secret
+		SELECT c.id, c.instance_id, c.event, c.body, c.attempts, c.global,
+		       CASE WHEN c.global THEN COALESCE(g.url, '') ELSE i.webhook_url END,
+		       CASE WHEN c.global THEN COALESCE(g.secret, '') ELSE i.webhook_secret END
 		FROM claimed c JOIN fz_instances i ON i.id = c.instance_id
+		LEFT JOIN fz_global_webhook g ON g.id
 		ORDER BY c.id`, limit, lease.Seconds())
 	if err != nil {
 		return nil, err
@@ -68,7 +99,7 @@ func (o *Outbox) Claim(ctx context.Context, limit int, lease time.Duration) ([]w
 	var out []webhook.Item
 	for rows.Next() {
 		var it webhook.Item
-		if err := rows.Scan(&it.ID, &it.Instance, &it.Event, &it.Body, &it.Attempts, &it.Target.URL, &it.Target.Secret); err != nil {
+		if err := rows.Scan(&it.ID, &it.Instance, &it.Event, &it.Body, &it.Attempts, &it.Global, &it.Target.URL, &it.Target.Secret); err != nil {
 			return nil, err
 		}
 		out = append(out, it)
@@ -112,13 +143,14 @@ func (o *Outbox) Purge(ctx context.Context, retention time.Duration) (int64, err
 	return res.RowsAffected()
 }
 
-// Counts returns how many events wait and how many failed, per instance.
+// Counts returns how many events wait and how many failed, per instance (copies for the global
+// webhook are counted apart, in GlobalCounts).
 func (o *Outbox) Counts(ctx context.Context) (map[string]webhook.Counts, error) {
 	rows, err := o.s.db.QueryContext(ctx, `
 		SELECT instance_id,
 		       COUNT(*) FILTER (WHERE status = 'pending'),
 		       COUNT(*) FILTER (WHERE status = 'failed')
-		FROM fz_webhook_outbox GROUP BY instance_id`)
+		FROM fz_webhook_outbox WHERE NOT global GROUP BY instance_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -135,13 +167,28 @@ func (o *Outbox) Counts(ctx context.Context) (map[string]webhook.Counts, error) 
 	return out, rows.Err()
 }
 
-// Failed lists an instance's failed events, newest first. The body is left out: the list is
-// for deciding what to do, and the content stays on the server.
+// GlobalCounts returns how many events wait for the global webhook and how many failed.
+func (o *Outbox) GlobalCounts(ctx context.Context) (webhook.Counts, error) {
+	var c webhook.Counts
+	err := o.s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FILTER (WHERE status = 'pending'), COUNT(*) FILTER (WHERE status = 'failed')
+		FROM fz_webhook_outbox WHERE global`).Scan(&c.Pending, &c.Failed)
+	return c, err
+}
+
+// A scope picks the failed events of one instance's webhook (instanceID) or of the global
+// webhook (instanceID == ""): in SQL, "global = $g AND ($g OR instance_id = $i)".
+func scope(instanceID string) (global bool, id string) { return instanceID == "", instanceID }
+
+// Failed lists failed events, newest first: an instance's (instanceID) or the global webhook's
+// (""). The body is left out: the list is for deciding what to do, and the content stays on the
+// server.
 func (o *Outbox) Failed(ctx context.Context, instanceID string, limit int) ([]webhook.Failure, error) {
+	g, id := scope(instanceID)
 	rows, err := o.s.db.QueryContext(ctx, `
-		SELECT id, event_id, event, attempts, last_error, created_at, failed_at
-		FROM fz_webhook_outbox WHERE instance_id = $1 AND status = 'failed'
-		ORDER BY id DESC LIMIT $2`, instanceID, limit)
+		SELECT id, instance_id, event_id, event, attempts, last_error, created_at, failed_at
+		FROM fz_webhook_outbox WHERE global = $1 AND ($1 OR instance_id = $2) AND status = 'failed'
+		ORDER BY id DESC LIMIT $3`, g, id, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +196,7 @@ func (o *Outbox) Failed(ctx context.Context, instanceID string, limit int) ([]we
 	out := []webhook.Failure{}
 	for rows.Next() {
 		var f webhook.Failure
-		if err := rows.Scan(&f.ID, &f.EventID, &f.Event, &f.Attempts, &f.LastError, &f.CreatedAt, &f.FailedAt); err != nil {
+		if err := rows.Scan(&f.ID, &f.Instance, &f.EventID, &f.Event, &f.Attempts, &f.LastError, &f.CreatedAt, &f.FailedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -157,31 +204,36 @@ func (o *Outbox) Failed(ctx context.Context, instanceID string, limit int) ([]we
 	return out, rows.Err()
 }
 
-// RetryFailed puts failed events of an instance back in line (all of them when ids is empty)
-// with a fresh set of attempts. It returns how many.
+// RetryFailed puts failed events of an instance ("" = of the global webhook) back in line (all
+// of them when ids is empty) with a fresh set of attempts. It returns how many.
 func (o *Outbox) RetryFailed(ctx context.Context, instanceID string, ids []int64) (int64, error) {
 	if ids == nil {
 		ids = []int64{} // nil would be sent as NULL, and cardinality(NULL) matches nothing
 	}
+	g, id := scope(instanceID)
 	res, err := o.s.db.ExecContext(ctx, `
 		UPDATE fz_webhook_outbox SET status = 'pending', attempts = 0, next_attempt_at = now(), failed_at = NULL
-		WHERE instance_id = $1 AND status = 'failed' AND (cardinality($2::bigint[]) = 0 OR id = ANY($2))`,
-		instanceID, ids)
+		WHERE global = $1 AND ($1 OR instance_id = $2) AND status = 'failed'
+		  AND (cardinality($3::bigint[]) = 0 OR id = ANY($3))`,
+		g, id, ids)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-// DiscardFailed deletes failed events of an instance (all of them when ids is empty).
+// DiscardFailed deletes failed events of an instance ("" = of the global webhook), all of them
+// when ids is empty.
 func (o *Outbox) DiscardFailed(ctx context.Context, instanceID string, ids []int64) (int64, error) {
 	if ids == nil {
 		ids = []int64{} // nil would be sent as NULL, and cardinality(NULL) matches nothing
 	}
+	g, id := scope(instanceID)
 	res, err := o.s.db.ExecContext(ctx, `
 		DELETE FROM fz_webhook_outbox
-		WHERE instance_id = $1 AND status = 'failed' AND (cardinality($2::bigint[]) = 0 OR id = ANY($2))`,
-		instanceID, ids)
+		WHERE global = $1 AND ($1 OR instance_id = $2) AND status = 'failed'
+		  AND (cardinality($3::bigint[]) = 0 OR id = ANY($3))`,
+		g, id, ids)
 	if err != nil {
 		return 0, err
 	}

@@ -14,6 +14,7 @@ type Item struct {
 	Event    string
 	Body     []byte
 	Attempts int
+	Global   bool // a copy for the global webhook
 	Target   Target
 }
 
@@ -26,6 +27,7 @@ type Counts struct {
 // Failure is an event that ran out of attempts. Its body stays on the server.
 type Failure struct {
 	ID        int64      `json:"id"`
+	Instance  string     `json:"instance"` // the instance the event came from
 	EventID   string     `json:"eventId"`
 	Event     string     `json:"event"`
 	Attempts  int        `json:"attempts"`
@@ -36,7 +38,7 @@ type Failure struct {
 
 // Queue keeps events until their webhook accepts them (store.Outbox in production).
 type Queue interface {
-	Enqueue(ctx context.Context, instanceID, eventID, event string, body []byte) error
+	Enqueue(ctx context.Context, instanceID, eventID, event string, global bool, body []byte) error
 	Claim(ctx context.Context, limit int, lease time.Duration) ([]Item, error)
 	Delivered(ctx context.Context, id int64) error
 	Retry(ctx context.Context, id int64, attempts int, at time.Time, lastErr string) error
@@ -153,7 +155,7 @@ func (d *Dispatcher) attempt(ctx context.Context, it Item) {
 	retries := d.retries()
 	if attempts > len(retries) {
 		d.log.Warn("webhook: delivery failed, giving up", "instance", it.Instance, "event", it.Event,
-			"attempts", attempts, "error", err)
+			"global", it.Global, "attempts", attempts, "error", err)
 		if ferr := d.queue.Fail(ctx, it.ID, attempts, err.Error(), d.retention > 0); ferr != nil {
 			d.log.Error("webhook: mark event as failed", "id", it.ID, "error", ferr)
 		}

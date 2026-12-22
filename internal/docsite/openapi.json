@@ -1,0 +1,6288 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FireZAP API",
+    "version": "0.7.0",
+    "summary": "Open-source, self-hosted WhatsApp HTTP API.",
+    "description": "Connect WhatsApp numbers (instances) to your own systems: send and receive messages, groups, communities, channels, webhooks, a live event monitor and an MCP server. Requests and answers are JSON unless noted. Authentication: `Authorization: Bearer <key>` with the admin key (`FZ_ADMIN_KEY`) or an instance key.",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "This server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Server",
+      "description": "Version, health check and Prometheus metrics."
+    },
+    {
+      "name": "Instances (administration)",
+      "description": "Create, list and delete instances and their keys. Admin key only."
+    },
+    {
+      "name": "Connection",
+      "description": "Link a number by QR code or pairing code, see its status, unlink it."
+    },
+    {
+      "name": "Webhooks & events",
+      "description": "Per-instance and global webhooks, failed events, and the live event monitor."
+    },
+    {
+      "name": "Messages",
+      "description": "Text, media, contact cards, reactions, edits and deletions. Every send goes through the instance's queue and limits."
+    },
+    {
+      "name": "Contacts & chats",
+      "description": "Number checks, profile photos, typing indicator, read receipts and calls."
+    },
+    {
+      "name": "Settings",
+      "description": "Per-instance options."
+    },
+    {
+      "name": "Groups & communities",
+      "description": "Groups, members, invite links, photos and communities. Changes need this number to be an admin, as on the phone."
+    },
+    {
+      "name": "Channels (newsletters)",
+      "description": "WhatsApp Channels this number follows or owns."
+    },
+    {
+      "name": "Media",
+      "description": "Download files received in messages."
+    },
+    {
+      "name": "MCP",
+      "description": "Model Context Protocol server for AI assistants."
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "root",
+        "tags": [
+          "Server"
+        ],
+        "summary": "Server name and version",
+        "description": "Name and version of the API. On the dashboard host (`PANEL_URL`) this address redirects to the dashboard instead.\n\n**Auth:** none.",
+        "x-auth": "none",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Name and version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "docs": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "name": "FireZAP API",
+                  "version": "0.7.0",
+                  "docs": "/docs/"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "tags": [
+          "Server"
+        ],
+        "summary": "Health check",
+        "description": "Answers 200 while the HTTP server runs. Use it for load balancer and container health checks.\n\n**Auth:** none.",
+        "x-auth": "none",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The server is up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "status": "ok"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics",
+        "tags": [
+          "Server"
+        ],
+        "summary": "Prometheus metrics",
+        "description": "The server's state in the Prometheus text format, for monitoring and alerts: build version, database up, instances by status, per instance (by id) connected / sent in the last hour / sent today / send queue / sending paused, webhook outbox counts (per instance and global), events emitted since start by name, and open event streams. No message content and no phone numbers. See the Configuration guide for a scrape config.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "x-auth": "admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Metrics in the Prometheus text exposition format (`text/plain; version=0.0.4`).",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "# HELP firezap_build_info Version of the running server.\n# TYPE firezap_build_info gauge\nfirezap_build_info{version=\"0.7.0\"} 1\n# HELP firezap_database_up 1 when the database answers.\n# TYPE firezap_database_up gauge\nfirezap_database_up 1\n# HELP firezap_instances Instances by connection status.\n# TYPE firezap_instances gauge\nfirezap_instances{status=\"connected\"} 1\nfirezap_instances{status=\"qr\"} 0\n# HELP firezap_instance_connected 1 when the instance is linked and online.\n# TYPE firezap_instance_connected gauge\nfirezap_instance_connected{instance=\"my-number\"} 1\n# HELP firezap_webhook_events Webhook events waiting for delivery (pending) or given up (failed), by instance.\n# TYPE firezap_webhook_events gauge\nfirezap_webhook_events{instance=\"my-number\",state=\"pending\"} 0\nfirezap_webhook_events{instance=\"my-number\",state=\"failed\"} 0\n# HELP firezap_events_total Events emitted since the server started, by name.\n# TYPE firezap_events_total counter\nfirezap_events_total{event=\"message.received\"} 128\n"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances": {
+      "post": {
+        "operationId": "createInstance",
+        "tags": [
+          "Instances (administration)"
+        ],
+        "summary": "Create an instance",
+        "description": "Registers a new instance (one WhatsApp number) and returns its API key. **The key is shown only in this answer**: the server stores only its hash. Then connect it with `POST /instances/{id}/connect`.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "x-auth": "admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$",
+                    "description": "3 to 40 lowercase letters, digits or hyphens (not at the start or end). Upper case is lowered."
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "Display name. Defaults to the id."
+                  }
+                }
+              },
+              "example": {
+                "id": "my-number",
+                "name": "Store front desk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedInstance"
+                },
+                "example": {
+                  "instance": {
+                    "id": "my-number",
+                    "name": "Store front desk",
+                    "status": "disconnected",
+                    "business": false,
+                    "createdAt": "2026-12-01T12:00:00Z",
+                    "sending": {
+                      "queued": 0,
+                      "lastMinute": 0,
+                      "lastHour": 0,
+                      "today": {
+                        "sent": 0,
+                        "newChats": 0,
+                        "failuresInARow": 0
+                      }
+                    },
+                    "settings": {
+                      "rejectCalls": false,
+                      "rejectCallMessage": ""
+                    }
+                  },
+                  "apiKey": "fzk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                  "note": "Save the apiKey now: it is shown only once."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "409": {
+            "description": "An instance with this id already exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "an instance with this id already exists"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listInstances",
+        "tags": [
+          "Instances (administration)"
+        ],
+        "summary": "List instances",
+        "description": "Every instance, with status, sending counters and webhook outbox counters. Order is not guaranteed.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "x-auth": "admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The instances.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceList"
+                },
+                "example": {
+                  "instances": [
+                    {
+                      "id": "my-number",
+                      "name": "Store front desk",
+                      "status": "connected",
+                      "phone": "5511900000001",
+                      "profileName": "Example Store",
+                      "business": false,
+                      "webhookUrl": "https://api.example.com/whatsapp/events",
+                      "createdAt": "2026-12-01T12:00:00Z",
+                      "sending": {
+                        "queued": 0,
+                        "lastMinute": 2,
+                        "lastHour": 41,
+                        "today": {
+                          "sent": 120,
+                          "sentLimit": 1000,
+                          "newChats": 3,
+                          "newChatLimit": 100,
+                          "linkedDays": 21,
+                          "failuresInARow": 0
+                        }
+                      },
+                      "settings": {
+                        "rejectCalls": false,
+                        "rejectCallMessage": ""
+                      },
+                      "webhook": {
+                        "pending": 0,
+                        "failed": 0
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}": {
+      "delete": {
+        "operationId": "deleteInstance",
+        "tags": [
+          "Instances (administration)"
+        ],
+        "summary": "Delete an instance",
+        "description": "Unlinks the number (as `logout`) and removes the instance, its key and its pending webhook events.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "x-auth": "admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getInstance",
+        "tags": [
+          "Connection"
+        ],
+        "summary": "Get an instance",
+        "description": "Status of the instance, linked number, today's sending against the limits, settings and webhook counters. Poll it after `connect` to see when the number is `connected` (or watch `connection.update`).\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The instance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Instance"
+                },
+                "example": {
+                  "id": "my-number",
+                  "name": "Store front desk",
+                  "status": "connected",
+                  "phone": "5511900000001",
+                  "profileName": "Example Store",
+                  "business": false,
+                  "webhookUrl": "https://api.example.com/whatsapp/events",
+                  "createdAt": "2026-12-01T12:00:00Z",
+                  "sending": {
+                    "queued": 0,
+                    "lastMinute": 2,
+                    "lastHour": 41,
+                    "today": {
+                      "sent": 120,
+                      "sentLimit": 1000,
+                      "newChats": 3,
+                      "newChatLimit": 100,
+                      "linkedDays": 21,
+                      "failuresInARow": 0
+                    }
+                  },
+                  "settings": {
+                    "rejectCalls": false,
+                    "rejectCallMessage": ""
+                  },
+                  "webhook": {
+                    "pending": 0,
+                    "failed": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/key": {
+      "post": {
+        "operationId": "rotateKey",
+        "tags": [
+          "Instances (administration)"
+        ],
+        "summary": "Generate a new instance key",
+        "description": "Replaces the instance key. The previous key stops working at once; the new one is shown only in this answer.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "x-auth": "admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewKey"
+                },
+                "example": {
+                  "apiKey": "fzk_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                  "note": "Save the apiKey now: it is shown only once. The previous key no longer works."
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/connect": {
+      "post": {
+        "operationId": "connect",
+        "tags": [
+          "Connection"
+        ],
+        "summary": "Connect",
+        "description": "Opens the connection. A linked instance reconnects; an instance that is not linked starts the QR flow: read the code with `GET /instances/{id}/qr` (or use `POST /instances/{id}/pair` instead). Calling it while connected does nothing. Linked instances also reconnect by themselves when the server starts.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Connection started. The body is the instance at that moment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Instance"
+                },
+                "example": {
+                  "id": "my-number",
+                  "name": "Store front desk",
+                  "status": "connecting",
+                  "business": false,
+                  "webhookUrl": "https://api.example.com/whatsapp/events",
+                  "createdAt": "2026-12-01T12:00:00Z",
+                  "sending": {
+                    "queued": 0,
+                    "lastMinute": 2,
+                    "lastHour": 41,
+                    "today": {
+                      "sent": 120,
+                      "sentLimit": 1000,
+                      "newChats": 3,
+                      "newChatLimit": 100,
+                      "linkedDays": 21,
+                      "failuresInARow": 0
+                    }
+                  },
+                  "settings": {
+                    "rejectCalls": false,
+                    "rejectCallMessage": ""
+                  },
+                  "webhook": {
+                    "pending": 0,
+                    "failed": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/qr": {
+      "get": {
+        "operationId": "getQR",
+        "tags": [
+          "Connection"
+        ],
+        "summary": "Get the QR code",
+        "description": "The current QR code while the instance waits to be linked (`status: qr`). Scan it on the phone: WhatsApp > Linked devices > Link a device. Codes rotate: read this route again after `expiresAt` (or when `connection.update` arrives). Without a code, only `status` is returned.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The QR code, or only the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QRCode"
+                },
+                "example": {
+                  "status": "qr",
+                  "code": "2@AbCdEf...",
+                  "expiresAt": "2026-12-22T14:03:30Z",
+                  "image": "data:image/png;base64,iVBORw0KGgo..."
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/pair": {
+      "post": {
+        "operationId": "pair",
+        "tags": [
+          "Connection"
+        ],
+        "summary": "Link with a pairing code",
+        "description": "Links the instance by phone number instead of QR code: it connects, waits for WhatsApp to be ready (up to 15 s) and returns an 8-character code to type on the phone (WhatsApp > Linked devices > Link a device > Link with phone number instead).\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "phone"
+                ],
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "description": "The number being linked, with country code."
+                  }
+                }
+              },
+              "example": {
+                "phone": "5511900000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The pairing code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingCode"
+                },
+                "example": {
+                  "code": "ABCD-EFGH",
+                  "hint": "On the phone: WhatsApp > Linked devices > Link a device > Link with phone number instead."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The instance is already linked to a number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "instance is already linked to a number"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "Connection"
+        ],
+        "summary": "Unlink the number",
+        "description": "Unlinks the number from the instance (it disappears from Linked devices on the phone). The instance stays; a new QR code or pairing code is needed to use it again.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unlinked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "logged_out"
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "status": "logged_out"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/webhook": {
+      "put": {
+        "operationId": "setWebhook",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "Set the instance webhook",
+        "description": "Sets where this instance sends its events (see the Webhooks guide). The URL must be http or https and must not point to loopback, private, link-local or reserved networks unless `WEBHOOK_ALLOW_PRIVATE` is on. Without `secret`, one is generated and returned once; a secret you send is never echoed. An empty `url` disables the webhook. The current URL is shown in `GET /instances/{id}` (`webhookUrl`).\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookRequest"
+              },
+              "example": {
+                "url": "https://api.example.com/whatsapp/events"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookResult"
+                },
+                "example": {
+                  "url": "https://api.example.com/whatsapp/events",
+                  "secretSet": true,
+                  "secret": "3f9a0c7e1b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a1c3e5b7d",
+                  "note": "Save the secret now: it is shown only once."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/webhook/failures": {
+      "get": {
+        "operationId": "listWebhookFailures",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "List failed webhook events",
+        "description": "Events of this instance that ran out of delivery attempts, newest first. They are kept for `WEBHOOK_FAILED_RETENTION_HOURS` (72 by default).\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many to return, 1 to 500 (default 100).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The failed events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FailureList"
+                },
+                "example": {
+                  "failures": [
+                    {
+                      "id": 42,
+                      "eventId": "5f1c2a9e8b7d6c5b4a392817",
+                      "event": "message.received",
+                      "attempts": 7,
+                      "lastError": "unexpected status 503",
+                      "createdAt": "2026-12-22T10:00:00Z",
+                      "failedAt": "2026-12-22T11:41:00Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/webhook/failures/retry": {
+      "post": {
+        "operationId": "retryWebhookFailures",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "Retry failed webhook events",
+        "description": "Puts failed events back in the outbox; they are sent to the webhook URL configured now, with a fresh set of attempts. Without a body, every failed event of the instance.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FailureIds"
+              },
+              "example": {
+                "ids": [
+                  42,
+                  43
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Requeued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Requeued"
+                },
+                "example": {
+                  "requeued": 2
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/webhook/failures/discard": {
+      "post": {
+        "operationId": "discardWebhookFailures",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "Discard failed webhook events",
+        "description": "Deletes failed events. Without a body, every failed event of the instance.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FailureIds"
+              },
+              "example": {
+                "ids": [
+                  42
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discarded"
+                },
+                "example": {
+                  "discarded": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/webhook": {
+      "get": {
+        "operationId": "getGlobalWebhook",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "Get the global webhook",
+        "description": "The global webhook receives the events of **every** instance, in addition to each instance's own webhook. Same envelope; `instance` says which instance. `pending` and `failed` count its own outbox.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "x-auth": "admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The global webhook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalWebhook"
+                },
+                "example": {
+                  "url": "https://api.example.com/whatsapp/all-events",
+                  "secretSet": true,
+                  "pending": 0,
+                  "failed": 0
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setGlobalWebhook",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "Set the global webhook",
+        "description": "Sets the URL that receives every instance's events, signed with the global secret, with its own outbox and retries. Same rules as the instance webhook: without `secret` one is generated and returned once. An empty `url` turns it off and clears the secret.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "x-auth": "admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookRequest"
+              },
+              "example": {
+                "url": "https://api.example.com/whatsapp/all-events"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookResult"
+                },
+                "example": {
+                  "url": "https://api.example.com/whatsapp/all-events",
+                  "secretSet": true,
+                  "secret": "9b8a7c6d5e4f30211a2b3c4d5e6f708192a3b4c5d6e7f809",
+                  "note": "Save the secret now: it is shown only once."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/webhook/failures": {
+      "get": {
+        "operationId": "listGlobalWebhookFailures",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "List failed global webhook events",
+        "description": "Events the global webhook could not deliver, newest first.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "x-auth": "admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many to return, 1 to 500 (default 100).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The failed events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FailureList"
+                },
+                "example": {
+                  "failures": [
+                    {
+                      "id": 42,
+                      "eventId": "5f1c2a9e8b7d6c5b4a392817",
+                      "event": "message.received",
+                      "attempts": 7,
+                      "lastError": "unexpected status 503",
+                      "createdAt": "2026-12-22T10:00:00Z",
+                      "failedAt": "2026-12-22T11:41:00Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/webhook/failures/retry": {
+      "post": {
+        "operationId": "retryGlobalWebhookFailures",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "Retry failed global webhook events",
+        "description": "Puts failed global events back in the global outbox. Without a body, all of them.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "x-auth": "admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FailureIds"
+              },
+              "example": {
+                "ids": [
+                  7
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Requeued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Requeued"
+                },
+                "example": {
+                  "requeued": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/webhook/failures/discard": {
+      "post": {
+        "operationId": "discardGlobalWebhookFailures",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "Discard failed global webhook events",
+        "description": "Deletes failed global events. Without a body, all of them.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "x-auth": "admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FailureIds"
+              },
+              "example": {
+                "ids": [
+                  7
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discarded"
+                },
+                "example": {
+                  "discarded": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/events": {
+      "get": {
+        "operationId": "streamInstanceEvents",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "Event monitor (one instance)",
+        "description": "A live stream of this instance's events (Server-Sent Events). Each event is an `id: <sequence>` line, an `event: <name>` line and a `data: <envelope JSON>` line, with the same envelope a webhook receives. On connect the server first replays the recent events kept in memory (up to 50 per instance), then sends a `: connected` comment, then new events as they happen and a `: ping` comment every 25 s. Events appear here even when no webhook is set; nothing is stored on disk. Send the key in the `Authorization` header: in a browser use `fetch()` streaming, not `EventSource`. A viewer that falls far behind is disconnected and can connect again.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "required": false,
+            "description": "`0` skips the replay of recent events kept in memory.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ],
+              "default": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event stream (it stays open).",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "id: 41\nevent: connection.update\ndata: {\"id\":\"0a1b2c3d4e5f60718293a4b5\",\"event\":\"connection.update\",\"instance\":\"my-number\",\"timestamp\":\"2026-12-22T14:01:02Z\",\"data\":{\"status\":\"connected\"}}\n\n: connected\n\nid: 42\nevent: message.received\ndata: {\"id\":\"5f1c2a9e8b7d6c5b4a392817\",\"event\":\"message.received\",\"instance\":\"my-number\",\"timestamp\":\"2026-12-22T14:03:11Z\",\"data\":{\"id\":\"3EB0A1B2C3D4E5F60718\",\"chat\":\"100000000000001@lid\",\"type\":\"text\",\"text\":\"Hi!\"}}\n\n: ping\n\n"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "x-streaming": true
+      }
+    },
+    "/events": {
+      "get": {
+        "operationId": "streamAllEvents",
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "Event monitor (every instance)",
+        "description": "The same stream as `GET /instances/{id}/events`, for every instance; read `instance` in each envelope. On connect it replays the recent events of all instances (up to 200 in all).\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "x-auth": "admin",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "history",
+            "in": "query",
+            "required": false,
+            "description": "`0` skips the replay of recent events kept in memory.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ],
+              "default": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event stream (it stays open).",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "id: 41\nevent: connection.update\ndata: {\"id\":\"0a1b2c3d4e5f60718293a4b5\",\"event\":\"connection.update\",\"instance\":\"my-number\",\"timestamp\":\"2026-12-22T14:01:02Z\",\"data\":{\"status\":\"connected\"}}\n\n: connected\n\nid: 42\nevent: message.received\ndata: {\"id\":\"5f1c2a9e8b7d6c5b4a392817\",\"event\":\"message.received\",\"instance\":\"my-number\",\"timestamp\":\"2026-12-22T14:03:11Z\",\"data\":{\"id\":\"3EB0A1B2C3D4E5F60718\",\"chat\":\"100000000000001@lid\",\"type\":\"text\",\"text\":\"Hi!\"}}\n\n: ping\n\n"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        },
+        "x-streaming": true
+      }
+    },
+    "/instances/{id}/messages/text": {
+      "post": {
+        "operationId": "sendText",
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Send a text message",
+        "description": "Sends a text to a person, group or channel (channels: only owners and admins can post). Phone numbers are checked with WhatsApp first; Brazilian mobile numbers are tried with and without the ninth digit and the answer's `to` is where the message really went. Goes through the instance's send queue and limits; a first message to a private chat the number never talked to also counts against `SEND_NEW_CHAT_SCHEDULE`.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendTextRequest"
+              },
+              "example": {
+                "to": "5511900000002",
+                "text": "Hello from FireZAP API!"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentMessage"
+                },
+                "example": {
+                  "id": "3EB0A1B2C3D4E5F60718",
+                  "to": "5511900000002@s.whatsapp.net"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/messages/media": {
+      "post": {
+        "operationId": "sendMedia",
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Send image, video, audio, document or sticker",
+        "description": "Uploads a file to WhatsApp and sends it. The file comes from `url` (downloaded by the server, same address rules as webhooks) or `base64`, up to `MEDIA_MAX_MB`. Wrong formats are refused instead of arriving broken on the phone (see `type`).\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMediaRequest"
+              },
+              "example": {
+                "to": "5511900000002",
+                "type": "document",
+                "url": "https://files.example.com/invoice-1001.pdf",
+                "caption": "Your invoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentMessage"
+                },
+                "example": {
+                  "id": "3EB0A1B2C3D4E5F60718",
+                  "to": "5511900000002@s.whatsapp.net"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/messages/contact": {
+      "post": {
+        "operationId": "sendContact",
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Send contact cards",
+        "description": "Sends 1 to 10 contact cards (vCard). The cards carry the WhatsApp id of each number.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendContactRequest"
+              },
+              "example": {
+                "to": "5511900000002",
+                "contacts": [
+                  {
+                    "name": "Support",
+                    "phone": "5511900000003",
+                    "organization": "Example Store"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentMessage"
+                },
+                "example": {
+                  "id": "3EB0A1B2C3D4E5F60718",
+                  "to": "5511900000002@s.whatsapp.net"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/messages/reaction": {
+      "post": {
+        "operationId": "sendReaction",
+        "tags": [
+          "Messages"
+        ],
+        "summary": "React to a message",
+        "description": "Reacts with one emoji, or removes this number's reaction (empty `emoji`). Use the values of `message.received`: `chat`, `id` as `messageId`, `fromMe`, and `sender` as `participant` for someone else's message in a group.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactionRequest"
+              },
+              "example": {
+                "chat": "5511900000002@s.whatsapp.net",
+                "messageId": "3EB0A1B2C3D4E5F60718",
+                "emoji": "👍"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageId"
+                },
+                "example": {
+                  "id": "3EB0C9D8E7F6A5B40312"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/messages/edit": {
+      "post": {
+        "operationId": "editMessage",
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Edit a sent text",
+        "description": "Changes the text of a text message this number sent. WhatsApp accepts edits for about 15 minutes after sending; later edits are ignored by the phones.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditRequest"
+              },
+              "example": {
+                "messageId": "3EB0A1B2C3D4E5F60718",
+                "text": "Corrected text"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageId"
+                },
+                "example": {
+                  "id": "3EB0C9D8E7F6A5B40312"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/messages/delete": {
+      "post": {
+        "operationId": "deleteMessage",
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Delete a message for everyone",
+        "description": "Deletes a message for everyone. This number's own messages (`fromMe: true`, or found by id alone); in a group where this number is an admin, also someone else's (send `participant`). WhatsApp limits how old a message can be.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageRef"
+              },
+              "example": {
+                "chat": "5511900000002@s.whatsapp.net",
+                "messageId": "3EB0A1B2C3D4E5F60718",
+                "fromMe": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageId"
+                },
+                "example": {
+                  "id": "3EB0C9D8E7F6A5B40312"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/contacts/check": {
+      "post": {
+        "operationId": "checkNumbers",
+        "tags": [
+          "Contacts & chats"
+        ],
+        "summary": "Check numbers on WhatsApp",
+        "description": "Tells which of up to 20 phone numbers have a WhatsApp account, and under which JID and LID. The lookup counts as one message in the sending limits: bulk lookups are how spam lists are built.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckNumbersRequest"
+              },
+              "example": {
+                "numbers": [
+                  "5511900000002",
+                  "5511900000099"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One answer per number, in the same order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberCheckList"
+                },
+                "example": {
+                  "numbers": [
+                    {
+                      "number": "5511900000002",
+                      "exists": true,
+                      "jid": "5511900000002@s.whatsapp.net",
+                      "lid": "100000000000001@lid"
+                    },
+                    {
+                      "number": "5511900000099",
+                      "exists": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/contacts/{jid}/photo": {
+      "get": {
+        "operationId": "contactPhoto",
+        "tags": [
+          "Contacts & chats"
+        ],
+        "summary": "Profile photo",
+        "description": "Profile photo of a contact (phone number or JID), group or channel. Answers are cached for an hour.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "$ref": "#/components/parameters/ContactJid"
+          },
+          {
+            "name": "preview",
+            "in": "query",
+            "required": false,
+            "description": "`1` or `true` for the thumbnail.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The photo link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilePhoto"
+                },
+                "example": {
+                  "url": "https://pps.whatsapp.net/v/t61/example.jpg",
+                  "id": "1700000000",
+                  "type": "image"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "The person's privacy settings hide the photo from this number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "the profile photo is hidden from this number by privacy settings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No photo is set, or the instance does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "no profile photo is set"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/chats/presence": {
+      "post": {
+        "operationId": "chatPresence",
+        "tags": [
+          "Contacts & chats"
+        ],
+        "summary": "Typing or recording indicator",
+        "description": "Shows typing… or recording audio… in a chat, or stops it. With `durationMs` (up to 30000) the state clears by itself. The number goes online only while the state is shown, so the phone keeps getting notifications. Not a message: does not count in the sending limits.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresenceRequest"
+              },
+              "example": {
+                "to": "5511900000002",
+                "state": "composing",
+                "durationMs": 3000
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sent": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "sent": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/chats/read": {
+      "post": {
+        "operationId": "chatRead",
+        "tags": [
+          "Contacts & chats"
+        ],
+        "summary": "Mark as read",
+        "description": "Sends read receipts (blue ticks): for every message received in the chat since it was last read, or for the given `messageIds`. Not a message: does not count in the sending limits. Returns how many messages were marked (0 when there was nothing to mark).\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadRequest"
+              },
+              "example": {
+                "chat": "5511900000002@s.whatsapp.net"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Marked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "marked": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "example": {
+                  "marked": 3
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/calls/reject": {
+      "post": {
+        "operationId": "rejectCall",
+        "tags": [
+          "Contacts & chats"
+        ],
+        "summary": "Reject a call",
+        "description": "Declines an incoming call reported by `call.update`. To decline every call automatically, use the settings (`rejectCalls`).\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectCallRequest"
+              },
+              "example": {
+                "callId": "A1B2C3D4E5F60718293A4B5C6D7E8F90",
+                "from": "100000000000001@lid"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rejected": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "rejected": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Get the settings",
+        "description": "**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                },
+                "example": {
+                  "rejectCalls": true,
+                  "rejectCallMessage": "We do not take calls here. Please send a message."
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putSettings",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Change the settings",
+        "description": "Replaces the settings: a field left out goes back to its default (`false` / empty).\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Settings"
+              },
+              "example": {
+                "rejectCalls": true,
+                "rejectCallMessage": "We do not take calls here. Please send a message."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings now in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                },
+                "example": {
+                  "rejectCalls": true,
+                  "rejectCallMessage": "We do not take calls here. Please send a message."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/groups": {
+      "get": {
+        "operationId": "listGroups",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "List groups",
+        "description": "Groups this number is in, without member lists.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The groups.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupList"
+                },
+                "example": {
+                  "groups": [
+                    {
+                      "jid": "120363000000000001@g.us",
+                      "name": "Customers - December",
+                      "description": "Updates for our customers",
+                      "owner": "100000000000009@lid",
+                      "ownerPn": "5511900000001@s.whatsapp.net",
+                      "announce": false,
+                      "locked": true,
+                      "createdAt": "2026-12-10T09:00:00Z",
+                      "size": 2
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createGroup",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Create a group",
+        "description": "Creates a group with this number as admin. Without participants the group starts with this number only: share the invite link instead. Counts as 1 message plus 1 per person added.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupRequest"
+              },
+              "example": {
+                "name": "Customers - December",
+                "participants": [
+                  "5511900000002"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                },
+                "example": {
+                  "jid": "120363000000000001@g.us",
+                  "name": "Customers - December",
+                  "description": "Updates for our customers",
+                  "owner": "100000000000009@lid",
+                  "ownerPn": "5511900000001@s.whatsapp.net",
+                  "announce": false,
+                  "locked": true,
+                  "createdAt": "2026-12-10T09:00:00Z",
+                  "size": 2,
+                  "participants": [
+                    {
+                      "jid": "100000000000009@lid",
+                      "phone": "5511900000001@s.whatsapp.net",
+                      "isAdmin": true,
+                      "isSuperAdmin": true
+                    },
+                    {
+                      "jid": "100000000000001@lid",
+                      "phone": "5511900000002@s.whatsapp.net",
+                      "isAdmin": false,
+                      "isSuperAdmin": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/groups/join": {
+      "post": {
+        "operationId": "joinGroup",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Join a group by invite link",
+        "description": "Counts as one message.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteLinkRequest"
+              },
+              "example": {
+                "link": "https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Joined.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinedGroup"
+                },
+                "example": {
+                  "jid": "120363000000000001@g.us"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "410": {
+            "description": "The invite link was revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this invite link was revoked"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/groups/invite-info": {
+      "post": {
+        "operationId": "groupInviteInfo",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Preview an invite link",
+        "description": "Shows the group behind an invite link (name, description, size) without joining.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteLinkRequest"
+              },
+              "example": {
+                "link": "https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                },
+                "example": {
+                  "jid": "120363000000000001@g.us",
+                  "name": "Customers - December",
+                  "description": "Updates for our customers",
+                  "owner": "100000000000009@lid",
+                  "ownerPn": "5511900000001@s.whatsapp.net",
+                  "announce": false,
+                  "locked": true,
+                  "createdAt": "2026-12-10T09:00:00Z",
+                  "size": 2
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "410": {
+            "description": "The invite link was revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this invite link was revoked"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/groups/{jid}": {
+      "get": {
+        "operationId": "getGroup",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Get a group with its members",
+        "description": "**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "$ref": "#/components/parameters/GroupJid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                },
+                "example": {
+                  "jid": "120363000000000001@g.us",
+                  "name": "Customers - December",
+                  "description": "Updates for our customers",
+                  "owner": "100000000000009@lid",
+                  "ownerPn": "5511900000001@s.whatsapp.net",
+                  "announce": false,
+                  "locked": true,
+                  "createdAt": "2026-12-10T09:00:00Z",
+                  "size": 2,
+                  "participants": [
+                    {
+                      "jid": "100000000000009@lid",
+                      "phone": "5511900000001@s.whatsapp.net",
+                      "isAdmin": true,
+                      "isSuperAdmin": true
+                    },
+                    {
+                      "jid": "100000000000001@lid",
+                      "phone": "5511900000002@s.whatsapp.net",
+                      "isAdmin": false,
+                      "isSuperAdmin": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateGroup",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Change name, description or settings",
+        "description": "Changes any of `name`, `description`, `announce` and `locked`. This number must be an admin when the group is locked. Counts as one message.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "$ref": "#/components/parameters/GroupJid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGroupRequest"
+              },
+              "example": {
+                "name": "Customers - January",
+                "announce": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "updated": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/groups/{jid}/participants": {
+      "post": {
+        "operationId": "groupParticipants",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Add, remove, promote or demote members",
+        "description": "Up to 50 people per request; this number must be an admin. WhatsApp answers per person: check `error` in each item (403 usually means their privacy settings do not allow being added: send them the invite link). Each person added counts as one message; a request larger than the per-minute or per-hour limit is refused with 400.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "$ref": "#/components/parameters/GroupJid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParticipantsRequest"
+              },
+              "example": {
+                "action": "add",
+                "participants": [
+                  "5511900000002"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One result per person.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantList"
+                },
+                "example": {
+                  "participants": [
+                    {
+                      "jid": "100000000000001@lid",
+                      "phone": "5511900000002@s.whatsapp.net",
+                      "isAdmin": false,
+                      "isSuperAdmin": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/groups/{jid}/invite": {
+      "get": {
+        "operationId": "groupInvite",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Get the invite link",
+        "description": "Only group admins can get the invite link.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "$ref": "#/components/parameters/GroupJid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invite link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteLink"
+                },
+                "example": {
+                  "link": "https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/groups/{jid}/invite/reset": {
+      "post": {
+        "operationId": "groupInviteReset",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Revoke the invite link",
+        "description": "Revokes the current invite link and returns a new one. Counts as one message.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "$ref": "#/components/parameters/GroupJid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The new invite link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteLink"
+                },
+                "example": {
+                  "link": "https://chat.whatsapp.com/ZyXwVuTsRqPoNmLkJiHgFe"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/groups/{jid}/leave": {
+      "post": {
+        "operationId": "leaveGroup",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Leave a group",
+        "description": "Counts as one message.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "$ref": "#/components/parameters/GroupJid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Left.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "left": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "left": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/groups/{jid}/photo": {
+      "put": {
+        "operationId": "setGroupPhoto",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Change the group photo",
+        "description": "Sets the photo of a group or community. This number must be an admin when the group is locked. Counts as one message.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "$ref": "#/components/parameters/GroupJid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileRequest"
+              },
+              "example": {
+                "url": "https://files.example.com/logo.png"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "updated": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteGroupPhoto",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Remove the group photo",
+        "description": "**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "$ref": "#/components/parameters/GroupJid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "updated": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/communities": {
+      "post": {
+        "operationId": "createCommunity",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Create a community",
+        "description": "Creates a community with this number as admin. WhatsApp creates its announcement group with it. Link groups with `POST /instances/{id}/communities/{jid}/groups`, or create one inside it with `POST /instances/{id}/groups` and `community`.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCommunityRequest"
+              },
+              "example": {
+                "name": "Example Store",
+                "description": "Everything about our store"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                },
+                "example": {
+                  "jid": "120363000000000009@g.us",
+                  "name": "Example Store",
+                  "description": "Everything about our store",
+                  "announce": true,
+                  "locked": true,
+                  "size": 1,
+                  "isCommunity": true,
+                  "createdAt": "2026-12-22T14:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/communities/{jid}/groups": {
+      "get": {
+        "operationId": "communityGroups",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Groups of a community",
+        "description": "**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "$ref": "#/components/parameters/CommunityJid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The linked groups.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubGroupList"
+                },
+                "example": {
+                  "groups": [
+                    {
+                      "jid": "120363000000000010@g.us",
+                      "name": "Example Store",
+                      "isAnnouncementGroup": true
+                    },
+                    {
+                      "jid": "120363000000000001@g.us",
+                      "name": "Customers - December"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      },
+      "post": {
+        "operationId": "communityLink",
+        "tags": [
+          "Groups & communities"
+        ],
+        "summary": "Link or unlink groups",
+        "description": "Adds existing groups to a community (`link`) or takes them out (`unlink`), up to 20. This number must administer the community and the groups. The answer is per group.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "$ref": "#/components/parameters/CommunityJid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkGroupsRequest"
+              },
+              "example": {
+                "action": "link",
+                "groups": [
+                  "120363000000000001@g.us"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One result per group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkResultList"
+                },
+                "example": {
+                  "groups": [
+                    {
+                      "jid": "120363000000000001@g.us",
+                      "ok": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GroupForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/GroupNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/newsletters": {
+      "get": {
+        "operationId": "listNewsletters",
+        "tags": [
+          "Channels (newsletters)"
+        ],
+        "summary": "List channels",
+        "description": "Channels this number follows or owns. To post, send a text or media message with the channel JID (`…@newsletter`) in `to`; only owners and admins can. Stickers, replies and contact cards are for chats and groups.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The channels.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsletterList"
+                },
+                "example": {
+                  "newsletters": [
+                    {
+                      "jid": "120363000000000005@newsletter",
+                      "name": "Example Store News",
+                      "role": "owner",
+                      "subscribers": 120,
+                      "verified": false,
+                      "invite": "https://whatsapp.com/channel/0000ExampleCode0000",
+                      "createdAt": "2026-11-01T10:00:00Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/media/download": {
+      "post": {
+        "operationId": "downloadMedia",
+        "tags": [
+          "Media"
+        ],
+        "summary": "Download a received file",
+        "description": "Send the `media` object of `message.received` back unchanged; the answer is the decrypted file with its `Content-Type` (and `Content-Disposition` when it has a file name). WhatsApp keeps media for a limited time: an old file answers 410, so download what you need when it arrives.\n\n**Auth:** admin key, or the key of this instance.",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Media"
+              },
+              "example": {
+                "kind": "image",
+                "mimetype": "image/jpeg",
+                "size": 48213,
+                "width": 1280,
+                "height": 960,
+                "directPath": "/v/t62.7118-24/00000000_0000000000000000_0000000000000000000_n.enc",
+                "mediaKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                "fileSha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                "fileEncSha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "410": {
+            "description": "WhatsApp no longer serves the file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "the media is no longer available on WhatsApp servers"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "operationId": "mcp",
+        "tags": [
+          "MCP"
+        ],
+        "summary": "Model Context Protocol endpoint",
+        "description": "MCP server over Streamable HTTP with plain JSON answers, so AI assistants can use the API as tools. Protocol versions `2025-06-18` (preferred), `2025-03-26` and `2024-11-05`. Methods: `initialize`, `ping`, `tools/list`, `tools/call`. With an instance key the tools act on that instance; with the admin key every tool except `list_instances` requires an `instance` argument. Each tool runs the matching REST route in-process with the caller's key: the same validation, sending limits and errors apply. A route error comes back as a tool result with `isError: true` and the REST error JSON as text; JSON-RPC errors are only for an invalid message (-32700), an unknown method (-32601), or an unknown tool / invalid params (-32602). Notifications (no `id`) get 202 with no body. Batches are refused (-32600). See the MCP guide for the tool list.\n\n**Auth:** admin key or any instance key.",
+        "x-auth": "any",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonRpcRequest"
+              },
+              "example": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                  "name": "send_text",
+                  "arguments": {
+                    "to": "5511900000002",
+                    "text": "Hello!"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC answer (also for JSON-RPC errors).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonRpcResponse"
+                },
+                "example": {
+                  "jsonrpc": "2.0",
+                  "id": 1,
+                  "result": {
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "{\"id\":\"3EB0A1B2C3D4E5F60718\",\"to\":\"5511900000002@s.whatsapp.net\"}"
+                      }
+                    ],
+                    "structuredContent": {
+                      "id": "3EB0A1B2C3D4E5F60718",
+                      "to": "5511900000002@s.whatsapp.net"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "A notification was received (no body)."
+          },
+          "401": {
+            "description": "Missing or unknown key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "invalid API key"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has an `Origin` header whose host differs from `Host` (DNS-rebinding protection).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "origin not allowed"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is larger than 1 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "request too large"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      },
+      "get": {
+        "operationId": "mcpGet",
+        "tags": [
+          "MCP"
+        ],
+        "summary": "Not supported (405)",
+        "description": "The server does not open a server-to-client event stream: `GET /mcp` answers 405 with `Allow: POST`. Use `POST /mcp`.\n\n**Auth:** none.",
+        "x-auth": "none",
+        "security": [],
+        "responses": {
+          "405": {
+            "description": "Method not allowed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this MCP server answers POST requests only (no event stream)"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "connection.update": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "connection.update",
+        "operationId": "event_connection_update",
+        "description": "Sent to the instance webhook and to the global webhook, and shown in the event monitor. `data` is `ConnectionUpdateData`.",
+        "x-data-schema": "ConnectionUpdateData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "connection.update"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/ConnectionUpdateData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "5f1c2a9e8b7d6c5b4a392817",
+                "event": "connection.update",
+                "instance": "my-number",
+                "timestamp": "2026-12-22T14:03:11Z",
+                "data": {
+                  "status": "connected"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "message.received": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "message.received",
+        "operationId": "event_message_received",
+        "description": "Sent to the instance webhook and to the global webhook, and shown in the event monitor. `data` is `MessageReceivedData`.",
+        "x-data-schema": "MessageReceivedData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "message.received"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/MessageReceivedData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "5f1c2a9e8b7d6c5b4a392817",
+                "event": "message.received",
+                "instance": "my-number",
+                "timestamp": "2026-12-22T14:03:11Z",
+                "data": {
+                  "id": "3EB0A1B2C3D4E5F60718",
+                  "chat": "100000000000001@lid",
+                  "sender": "100000000000001@lid",
+                  "senderPn": "5511900000002@s.whatsapp.net",
+                  "chatPn": "5511900000002@s.whatsapp.net",
+                  "fromMe": false,
+                  "isGroup": false,
+                  "chatType": "private",
+                  "pushName": "Maria",
+                  "timestamp": "2026-12-22T14:03:10Z",
+                  "type": "text",
+                  "text": "Hi! Are you open on Saturday?"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "message.status": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "message.status",
+        "operationId": "event_message_status",
+        "description": "Sent to the instance webhook and to the global webhook, and shown in the event monitor. `data` is `MessageStatusData`.",
+        "x-data-schema": "MessageStatusData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "message.status"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/MessageStatusData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "5f1c2a9e8b7d6c5b4a392817",
+                "event": "message.status",
+                "instance": "my-number",
+                "timestamp": "2026-12-22T14:03:11Z",
+                "data": {
+                  "ids": [
+                    "3EB0A1B2C3D4E5F60718"
+                  ],
+                  "chat": "100000000000001@lid",
+                  "status": "read",
+                  "timestamp": "2026-12-22T14:03:10Z",
+                  "chatPn": "5511900000002@s.whatsapp.net"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "group.update": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "group.update",
+        "operationId": "event_group_update",
+        "description": "Sent to the instance webhook and to the global webhook, and shown in the event monitor. `data` is `GroupUpdateData`.",
+        "x-data-schema": "GroupUpdateData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "group.update"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/GroupUpdateData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "5f1c2a9e8b7d6c5b4a392817",
+                "event": "group.update",
+                "instance": "my-number",
+                "timestamp": "2026-12-22T14:03:11Z",
+                "data": {
+                  "chat": "120363000000000001@g.us",
+                  "sender": "100000000000009@lid",
+                  "senderPn": "5511900000001@s.whatsapp.net",
+                  "join": [
+                    "100000000000001@lid"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "call.update": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "call.update",
+        "operationId": "event_call_update",
+        "description": "Sent to the instance webhook and to the global webhook, and shown in the event monitor. `data` is `CallUpdateData`.",
+        "x-data-schema": "CallUpdateData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "call.update"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/CallUpdateData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "5f1c2a9e8b7d6c5b4a392817",
+                "event": "call.update",
+                "instance": "my-number",
+                "timestamp": "2026-12-22T14:03:11Z",
+                "data": {
+                  "callId": "A1B2C3D4E5F60718293A4B5C6D7E8F90",
+                  "status": "offer",
+                  "from": "100000000000001@lid",
+                  "caller": "100000000000001@lid",
+                  "callerPn": "5511900000002@s.whatsapp.net",
+                  "timestamp": "2026-12-22T14:03:10Z",
+                  "video": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "send.paused": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "send.paused",
+        "operationId": "event_send_paused",
+        "description": "Sent to the instance webhook and to the global webhook, and shown in the event monitor. `data` is `SendPausedData`.",
+        "x-data-schema": "SendPausedData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "send.paused"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/SendPausedData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "5f1c2a9e8b7d6c5b4a392817",
+                "event": "send.paused",
+                "instance": "my-number",
+                "timestamp": "2026-12-22T14:03:11Z",
+                "data": {
+                  "failures": 5,
+                  "until": "2026-12-22T14:20:00Z",
+                  "lastError": "this number is not on WhatsApp: +5511900000099 (checked with and without the ninth digit)"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The admin key (`FZ_ADMIN_KEY`) or an instance key (`fzk_…`). Each operation's `x-auth` says which: `admin`, `instance` (admin key or that instance's key), `any` (admin key or any instance key) or `none`."
+      }
+    },
+    "parameters": {
+      "InstanceId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Instance id.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "my-number"
+      },
+      "GroupJid": {
+        "name": "jid",
+        "in": "path",
+        "required": true,
+        "description": "Group JID (`120363…@g.us`) or just its digits.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "120363000000000001@g.us"
+      },
+      "CommunityJid": {
+        "name": "jid",
+        "in": "path",
+        "required": true,
+        "description": "Community JID (`120363…@g.us`) or just its digits.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "120363000000000009@g.us"
+      },
+      "ContactJid": {
+        "name": "jid",
+        "in": "path",
+        "required": true,
+        "description": "Phone number with country code, or a JID (user, LID, group or channel).",
+        "schema": {
+          "type": "string"
+        },
+        "example": "5511900000002"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "description": "Every error answers with this body and an HTTP status code. The message is in English and meant for logs and developers.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "What went wrong.",
+            "example": "instance not found"
+          }
+        }
+      },
+      "RateLimitError": {
+        "type": "object",
+        "required": [
+          "error",
+          "retryAfter"
+        ],
+        "description": "Answer of a request refused by the instance's sending limits. Nothing reached WhatsApp: it is safe to send again after `retryAfter` seconds (also in the `Retry-After` header).",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Which limit was reached.",
+            "example": "the sending limit of this instance was reached"
+          },
+          "retryAfter": {
+            "type": "integer",
+            "description": "Seconds to wait before trying again.",
+            "example": 12
+          }
+        }
+      },
+      "InstanceStatus": {
+        "type": "string",
+        "enum": [
+          "disconnected",
+          "connecting",
+          "qr",
+          "connected",
+          "logged_out"
+        ],
+        "description": "`disconnected`: not connected (never linked, or the connection dropped; a linked number reconnects by itself). `connecting`: opening the connection. `qr`: waiting for the QR code or pairing code. `connected`: linked and online. `logged_out`: the number was unlinked; a new QR code is needed."
+      },
+      "Settings": {
+        "type": "object",
+        "description": "Per-instance options.",
+        "properties": {
+          "rejectCalls": {
+            "type": "boolean",
+            "description": "Decline every incoming private voice or video call as soon as it rings. Group calls are never declined automatically.",
+            "example": true
+          },
+          "rejectCallMessage": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Text sent to the caller after an automatic rejection (empty: none). It goes through the send queue and limits like any message.",
+            "example": "We do not take calls here. Please send a message."
+          }
+        }
+      },
+      "DayStats": {
+        "type": "object",
+        "description": "The day's sending of an instance. The day restarts at midnight in the server's time zone (`TZ`).",
+        "properties": {
+          "sent": {
+            "type": "integer",
+            "description": "Messages counted today (group changes and number checks count too)."
+          },
+          "sentLimit": {
+            "type": "integer",
+            "description": "Today's limit from `SEND_DAILY_SCHEDULE`. Absent: no daily limit."
+          },
+          "newChats": {
+            "type": "integer",
+            "description": "First messages to private chats this number never talked to, sent today."
+          },
+          "newChatLimit": {
+            "type": "integer",
+            "description": "Today's limit from `SEND_NEW_CHAT_SCHEDULE`. Absent: no limit."
+          },
+          "linkedDays": {
+            "type": "integer",
+            "description": "Whole days since the number was linked. Absent when unknown."
+          },
+          "pausedUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Sending is paused until then after failed sends in a row. Absent when not paused."
+          },
+          "failuresInARow": {
+            "type": "integer",
+            "description": "Failed sends in a row so far (reset by a successful send)."
+          }
+        }
+      },
+      "SendStats": {
+        "type": "object",
+        "description": "Current sending activity of an instance.",
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "description": "Requests waiting for their turn in the send queue."
+          },
+          "lastMinute": {
+            "type": "integer",
+            "description": "Messages sent in the last 60 seconds."
+          },
+          "lastHour": {
+            "type": "integer",
+            "description": "Messages sent in the last 60 minutes."
+          },
+          "today": {
+            "$ref": "#/components/schemas/DayStats"
+          }
+        }
+      },
+      "WebhookCounts": {
+        "type": "object",
+        "description": "Webhook outbox counters of the instance.",
+        "properties": {
+          "pending": {
+            "type": "integer",
+            "description": "Events waiting for delivery (including retries)."
+          },
+          "failed": {
+            "type": "integer",
+            "description": "Events that ran out of attempts and are kept for a manual retry."
+          }
+        }
+      },
+      "Instance": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "business",
+          "createdAt",
+          "sending",
+          "settings"
+        ],
+        "description": "An instance is one WhatsApp number connected to the server.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifier chosen at creation: 3 to 40 lowercase letters, digits or hyphens.",
+            "example": "my-number"
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name (up to 80 characters).",
+            "example": "Store front desk"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InstanceStatus"
+          },
+          "phone": {
+            "type": "string",
+            "description": "Phone number of the linked account (digits). Absent until linked.",
+            "example": "5511900000001"
+          },
+          "profileName": {
+            "type": "string",
+            "description": "Name the linked account shows on WhatsApp (push name)."
+          },
+          "businessName": {
+            "type": "string",
+            "description": "Set when the linked account is a WhatsApp Business account."
+          },
+          "business": {
+            "type": "boolean",
+            "description": "True for a WhatsApp Business account."
+          },
+          "webhookUrl": {
+            "type": "string",
+            "description": "Webhook URL of the instance. Absent when none is set."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sending": {
+            "$ref": "#/components/schemas/SendStats"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Settings"
+          },
+          "webhook": {
+            "$ref": "#/components/schemas/WebhookCounts"
+          }
+        }
+      },
+      "InstanceList": {
+        "type": "object",
+        "required": [
+          "instances"
+        ],
+        "properties": {
+          "instances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Instance"
+            }
+          }
+        }
+      },
+      "CreatedInstance": {
+        "type": "object",
+        "required": [
+          "instance",
+          "apiKey",
+          "note"
+        ],
+        "properties": {
+          "instance": {
+            "$ref": "#/components/schemas/Instance"
+          },
+          "apiKey": {
+            "type": "string",
+            "description": "The instance key. Shown only now: the server keeps only its hash.",
+            "example": "fzk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          "note": {
+            "type": "string",
+            "example": "Save the apiKey now: it is shown only once."
+          }
+        }
+      },
+      "NewKey": {
+        "type": "object",
+        "required": [
+          "apiKey",
+          "note"
+        ],
+        "properties": {
+          "apiKey": {
+            "type": "string",
+            "description": "The new instance key. The previous key stops working at once.",
+            "example": "fzk_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+          },
+          "note": {
+            "type": "string",
+            "example": "Save the apiKey now: it is shown only once. The previous key no longer works."
+          }
+        }
+      },
+      "QRCode": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/InstanceStatus"
+          },
+          "code": {
+            "type": "string",
+            "description": "Raw QR code content. Present only while `status` is `qr`."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this code expires; WhatsApp then issues a new one (read this route again)."
+          },
+          "image": {
+            "type": "string",
+            "description": "The QR code as a PNG data URL (512×512), ready for an `<img src>`."
+          }
+        }
+      },
+      "PairingCode": {
+        "type": "object",
+        "required": [
+          "code",
+          "hint"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "8-character pairing code to type on the phone.",
+            "example": "ABCD-EFGH"
+          },
+          "hint": {
+            "type": "string",
+            "example": "On the phone: WhatsApp > Linked devices > Link a device > Link with phone number instead."
+          }
+        }
+      },
+      "WebhookRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "http or https address that receives the events. Empty string removes the webhook.",
+            "example": "https://api.example.com/whatsapp/events"
+          },
+          "secret": {
+            "type": "string",
+            "description": "Secret for the `X-FireZAP-Signature` HMAC. Leave it out to have one generated (returned once). A secret you send is never echoed back."
+          }
+        }
+      },
+      "WebhookResult": {
+        "type": "object",
+        "required": [
+          "url",
+          "secretSet"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The webhook URL now in use (empty: disabled)."
+          },
+          "secretSet": {
+            "type": "boolean",
+            "description": "Whether a signing secret is set."
+          },
+          "secret": {
+            "type": "string",
+            "description": "Only when the server generated the secret: shown this once."
+          },
+          "note": {
+            "type": "string",
+            "description": "Present together with `secret`.",
+            "example": "Save the secret now: it is shown only once."
+          }
+        }
+      },
+      "GlobalWebhook": {
+        "type": "object",
+        "required": [
+          "url",
+          "secretSet"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The global webhook URL (empty: disabled).",
+            "example": "https://api.example.com/whatsapp/all-events"
+          },
+          "secretSet": {
+            "type": "boolean",
+            "description": "Whether a signing secret is set. The secret itself is never returned here."
+          },
+          "pending": {
+            "type": "integer",
+            "description": "Events waiting for delivery to the global webhook."
+          },
+          "failed": {
+            "type": "integer",
+            "description": "Events the global webhook could not deliver, kept for a manual retry."
+          }
+        }
+      },
+      "Failure": {
+        "type": "object",
+        "required": [
+          "id",
+          "instance",
+          "eventId",
+          "event",
+          "attempts",
+          "lastError",
+          "createdAt"
+        ],
+        "description": "A webhook event that ran out of attempts. Its body stays on the server until it is retried, discarded or the retention ends (`WEBHOOK_FAILED_RETENTION_HOURS`).",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Outbox id: use it in `ids` to retry or discard this event."
+          },
+          "instance": {
+            "type": "string",
+            "description": "The instance the event came from (useful in the global webhook's list).",
+            "example": "store-1"
+          },
+          "eventId": {
+            "type": "string",
+            "description": "The envelope `id` the receiver sees."
+          },
+          "event": {
+            "type": "string",
+            "description": "Event name.",
+            "example": "message.received"
+          },
+          "attempts": {
+            "type": "integer",
+            "description": "Delivery attempts made."
+          },
+          "lastError": {
+            "type": "string",
+            "description": "Why the last attempt failed.",
+            "example": "unexpected status 503"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the event was written to the outbox."
+          },
+          "failedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When delivery gave up."
+          }
+        }
+      },
+      "FailureList": {
+        "type": "object",
+        "required": [
+          "failures"
+        ],
+        "properties": {
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "description": "Newest first."
+          }
+        }
+      },
+      "FailureIds": {
+        "type": "object",
+        "description": "Optional. Without a body (or without `ids`) the action applies to every failed event.",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Outbox ids from the failure list."
+          }
+        }
+      },
+      "Requeued": {
+        "type": "object",
+        "required": [
+          "requeued"
+        ],
+        "properties": {
+          "requeued": {
+            "type": "integer",
+            "description": "Events put back in the outbox for delivery."
+          }
+        }
+      },
+      "Discarded": {
+        "type": "object",
+        "required": [
+          "discarded"
+        ],
+        "properties": {
+          "discarded": {
+            "type": "integer",
+            "description": "Events deleted."
+          }
+        }
+      },
+      "ReplyTo": {
+        "type": "object",
+        "required": [
+          "messageId"
+        ],
+        "description": "Makes the message a reply to an earlier message of the same chat.",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "description": "`id` of the message being answered (from `message.received`, or the id returned by a send)."
+          },
+          "fromMe": {
+            "type": "boolean",
+            "description": "True when that message was sent by this number."
+          },
+          "participant": {
+            "type": "string",
+            "description": "Groups only, for someone else's message: its `sender`."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Text shown inside the reply bubble. The API keeps no messages, so it cannot fill it in; without it the phone shows an empty quote."
+          }
+        }
+      },
+      "Mentions": {
+        "description": "Group messages only. `\"all\"` notifies every member except this number; a list of phone numbers or LIDs notifies just them (up to 256, each must be a member; Brazilian numbers match with or without the ninth digit). The text does not need to contain `@number`.",
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "all"
+            ]
+          },
+          {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "SendTextRequest": {
+        "type": "object",
+        "required": [
+          "to",
+          "text"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Phone number with country code in any format (`+55 (11) 90000-0002`), or a JID: user, `…@lid`, group `…@g.us` or channel `…@newsletter`.",
+            "example": "5511900000002"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Message text (1 to 4096 characters)."
+          },
+          "replyTo": {
+            "$ref": "#/components/schemas/ReplyTo"
+          },
+          "mentions": {
+            "$ref": "#/components/schemas/Mentions"
+          }
+        }
+      },
+      "SendMediaRequest": {
+        "type": "object",
+        "required": [
+          "to",
+          "type"
+        ],
+        "description": "Send the file in exactly one of `url` or `base64`.",
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Phone number or JID, as in a text message.",
+            "example": "5511900000002"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "document",
+              "sticker"
+            ],
+            "description": "Images must be JPEG or PNG; videos MP4 or 3GP; voice notes (`ptt`) OGG/Opus; audio any `audio/*`; stickers WebP up to 1 MB without caption (not allowed in channels). Anything else: send as `document`."
+          },
+          "url": {
+            "type": "string",
+            "description": "http or https address the server downloads the file from (same address rules as webhooks)."
+          },
+          "base64": {
+            "type": "string",
+            "description": "The file in base64, plain or as a data URL (`data:<mimetype>;base64,<data>`)."
+          },
+          "mimetype": {
+            "type": "string",
+            "description": "Overrides the detected type. When missing or generic, the type comes from the data URL, the download's Content-Type, or the file bytes."
+          },
+          "fileName": {
+            "type": "string",
+            "description": "File name shown for documents. With `url`, defaults to the last part of the URL path."
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Caption for image, video and document."
+          },
+          "ptt": {
+            "type": "boolean",
+            "description": "Audio only: send as a voice note (needs OGG/Opus)."
+          },
+          "replyTo": {
+            "$ref": "#/components/schemas/ReplyTo"
+          },
+          "mentions": {
+            "$ref": "#/components/schemas/Mentions"
+          }
+        }
+      },
+      "MessageRef": {
+        "type": "object",
+        "required": [
+          "messageId"
+        ],
+        "properties": {
+          "chat": {
+            "type": "string",
+            "description": "`chat` of the message (from `message.received`). May be left out for a message this number sent in the last 3 days: the server remembers its chat."
+          },
+          "messageId": {
+            "type": "string",
+            "description": "`id` of the message."
+          },
+          "fromMe": {
+            "type": "boolean",
+            "description": "True when the message was sent by this number."
+          },
+          "participant": {
+            "type": "string",
+            "description": "Groups only, for someone else's message: its `sender`."
+          }
+        }
+      },
+      "ReactionRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MessageRef"
+          },
+          {
+            "type": "object",
+            "required": [
+              "emoji"
+            ],
+            "properties": {
+              "emoji": {
+                "type": "string",
+                "description": "One emoji. Empty string removes this number's reaction."
+              }
+            }
+          }
+        ]
+      },
+      "EditRequest": {
+        "type": "object",
+        "required": [
+          "messageId",
+          "text"
+        ],
+        "properties": {
+          "chat": {
+            "type": "string",
+            "description": "Chat of the message. May be left out for a message this number sent in the last 3 days."
+          },
+          "messageId": {
+            "type": "string",
+            "description": "`id` of a text message this number sent."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "The new text."
+          }
+        }
+      },
+      "SentMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "to"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "WhatsApp message id.",
+            "example": "3EB0A1B2C3D4E5F60718"
+          },
+          "to": {
+            "type": "string",
+            "description": "The account the message went to. For a phone number, the form WhatsApp really has (for example without the Brazilian ninth digit).",
+            "example": "5511900000002@s.whatsapp.net"
+          }
+        }
+      },
+      "MessageId": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id of the new protocol message (reaction, edit or deletion).",
+            "example": "3EB0C9D8E7F6A5B40312"
+          }
+        }
+      },
+      "ContactCard": {
+        "type": "object",
+        "required": [
+          "name",
+          "phone"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "phone": {
+            "type": "string",
+            "description": "Phone number with country code (not a JID). The card carries its WhatsApp id, so the phone shows Message and Add contact."
+          },
+          "organization": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 200,
+            "format": "email"
+          }
+        }
+      },
+      "SendContactRequest": {
+        "type": "object",
+        "required": [
+          "to",
+          "contacts"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Phone number or JID.",
+            "example": "5511900000002"
+          },
+          "contacts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/ContactCard"
+            }
+          },
+          "replyTo": {
+            "$ref": "#/components/schemas/ReplyTo"
+          }
+        }
+      },
+      "CheckNumbersRequest": {
+        "type": "object",
+        "required": [
+          "numbers"
+        ],
+        "properties": {
+          "numbers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            },
+            "description": "Phone numbers with country code."
+          }
+        }
+      },
+      "NumberCheck": {
+        "type": "object",
+        "required": [
+          "number",
+          "exists"
+        ],
+        "properties": {
+          "number": {
+            "type": "string",
+            "description": "The number as sent (digits only)."
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "jid": {
+            "type": "string",
+            "description": "Phone-number JID in the form WhatsApp has (Brazilian numbers are checked with and without the ninth digit)."
+          },
+          "lid": {
+            "type": "string",
+            "description": "The account's LID, when WhatsApp tells it."
+          }
+        }
+      },
+      "NumberCheckList": {
+        "type": "object",
+        "required": [
+          "numbers"
+        ],
+        "properties": {
+          "numbers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NumberCheck"
+            }
+          }
+        }
+      },
+      "ProfilePhoto": {
+        "type": "object",
+        "required": [
+          "url",
+          "id",
+          "type"
+        ],
+        "description": "WhatsApp's link expires after some days: download the file rather than storing the link.",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "preview"
+            ],
+            "description": "`image` (full size) or `preview` (thumbnail)."
+          }
+        }
+      },
+      "PresenceRequest": {
+        "type": "object",
+        "required": [
+          "to",
+          "state"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Phone number or JID of the chat.",
+            "example": "5511900000002"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "composing",
+              "recording",
+              "paused"
+            ],
+            "description": "`composing` shows typing…, `recording` shows recording audio…, `paused` stops showing either."
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30000,
+            "description": "Clear the state by itself after this many milliseconds (0: keep until `paused`)."
+          }
+        }
+      },
+      "ReadRequest": {
+        "type": "object",
+        "required": [
+          "chat"
+        ],
+        "properties": {
+          "chat": {
+            "type": "string",
+            "description": "Chat to mark as read (phone number or JID)."
+          },
+          "messageIds": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string"
+            },
+            "description": "Messages to mark. Without it, every message received in the chat since it was last read (remembered in memory since the server started, up to 100 per chat)."
+          },
+          "participant": {
+            "type": "string",
+            "description": "Groups only, with `messageIds`: the `sender` of those messages."
+          }
+        }
+      },
+      "RejectCallRequest": {
+        "type": "object",
+        "required": [
+          "callId"
+        ],
+        "properties": {
+          "callId": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "`callId` from the `call.update` event."
+          },
+          "from": {
+            "type": "string",
+            "description": "`from` of the event. May be left out for a call that rang in the last 10 minutes."
+          }
+        }
+      },
+      "Participant": {
+        "type": "object",
+        "required": [
+          "jid",
+          "isAdmin",
+          "isSuperAdmin"
+        ],
+        "properties": {
+          "jid": {
+            "type": "string",
+            "description": "Member id as the group uses it (phone-number JID or LID)."
+          },
+          "phone": {
+            "type": "string",
+            "description": "Phone-number JID, when WhatsApp tells it."
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "isSuperAdmin": {
+            "type": "boolean",
+            "description": "The group creator."
+          },
+          "error": {
+            "type": "integer",
+            "description": "Participant changes only: WhatsApp's code when the change failed for this person (for example 403: privacy settings do not allow being added; 409: already in the group)."
+          }
+        }
+      },
+      "Group": {
+        "type": "object",
+        "required": [
+          "jid",
+          "name",
+          "announce",
+          "locked",
+          "size"
+        ],
+        "properties": {
+          "jid": {
+            "type": "string",
+            "example": "120363000000000001@g.us"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "ownerPn": {
+            "type": "string",
+            "description": "Owner's phone-number JID, when known."
+          },
+          "announce": {
+            "type": "boolean",
+            "description": "Only admins can send messages."
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "Only admins can edit the group info."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "size": {
+            "type": "integer",
+            "description": "Number of members."
+          },
+          "isCommunity": {
+            "type": "boolean",
+            "description": "True for a community (the parent of linked groups)."
+          },
+          "community": {
+            "type": "string",
+            "description": "The community this group belongs to."
+          },
+          "isAnnouncementGroup": {
+            "type": "boolean",
+            "description": "The announcement group of a community."
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Participant"
+            },
+            "description": "Only in routes that return one group with its members."
+          }
+        }
+      },
+      "GroupList": {
+        "type": "object",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            }
+          }
+        }
+      },
+      "CreateGroupRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "participants": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional phone numbers or user JIDs. Each person added counts as one message in the sending limits."
+          },
+          "community": {
+            "type": "string",
+            "description": "Optional: create the group inside this community (this number must administer it)."
+          }
+        }
+      },
+      "UpdateGroupRequest": {
+        "type": "object",
+        "minProperties": 1,
+        "description": "Send at least one field; the others stay as they are.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "announce": {
+            "type": "boolean",
+            "description": "Only admins can send messages."
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "Only admins can edit the group info."
+          }
+        }
+      },
+      "ParticipantsRequest": {
+        "type": "object",
+        "required": [
+          "action",
+          "participants"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "remove",
+              "promote",
+              "demote"
+            ]
+          },
+          "participants": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            },
+            "description": "Phone numbers or user JIDs (`…@s.whatsapp.net` or `…@lid`)."
+          }
+        }
+      },
+      "ParticipantList": {
+        "type": "object",
+        "required": [
+          "participants"
+        ],
+        "properties": {
+          "participants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Participant"
+            },
+            "description": "One item per person: check `error`."
+          }
+        }
+      },
+      "InviteLinkRequest": {
+        "type": "object",
+        "required": [
+          "link"
+        ],
+        "properties": {
+          "link": {
+            "type": "string",
+            "description": "Invite link (`https://chat.whatsapp.com/<code>`) or the bare code.",
+            "example": "https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv"
+          }
+        }
+      },
+      "InviteLink": {
+        "type": "object",
+        "required": [
+          "link"
+        ],
+        "properties": {
+          "link": {
+            "type": "string",
+            "example": "https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv"
+          }
+        }
+      },
+      "JoinedGroup": {
+        "type": "object",
+        "required": [
+          "jid"
+        ],
+        "properties": {
+          "jid": {
+            "type": "string",
+            "example": "120363000000000001@g.us"
+          }
+        }
+      },
+      "FileRequest": {
+        "type": "object",
+        "description": "Send the image in exactly one of `url` or `base64`. JPEG or PNG, at least 192×192 pixels; it is cropped to a square from the center and scaled to 640×640.",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "base64": {
+            "type": "string",
+            "description": "Plain base64 or a data URL."
+          }
+        }
+      },
+      "CreateCommunityRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      },
+      "SubGroup": {
+        "type": "object",
+        "required": [
+          "jid",
+          "name"
+        ],
+        "properties": {
+          "jid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isAnnouncementGroup": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SubGroupList": {
+        "type": "object",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubGroup"
+            }
+          }
+        }
+      },
+      "LinkGroupsRequest": {
+        "type": "object",
+        "required": [
+          "action",
+          "groups"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "link",
+              "unlink"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            },
+            "description": "Group JIDs (or bare ids)."
+          }
+        }
+      },
+      "LinkResult": {
+        "type": "object",
+        "required": [
+          "jid",
+          "ok"
+        ],
+        "properties": {
+          "jid": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "LinkResultList": {
+        "type": "object",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkResult"
+            }
+          }
+        }
+      },
+      "Newsletter": {
+        "type": "object",
+        "required": [
+          "jid",
+          "name",
+          "verified"
+        ],
+        "properties": {
+          "jid": {
+            "type": "string",
+            "example": "120363000000000005@newsletter"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "description": "This number's role: `owner`, `admin`, `subscriber` or `guest`. Only owners and admins can post."
+          },
+          "subscribers": {
+            "type": "integer",
+            "description": "Only told to owners and admins."
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "invite": {
+            "type": "string",
+            "description": "`https://whatsapp.com/channel/<code>`"
+          },
+          "picture": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NewsletterList": {
+        "type": "object",
+        "required": [
+          "newsletters"
+        ],
+        "properties": {
+          "newsletters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Newsletter"
+            }
+          }
+        }
+      },
+      "Media": {
+        "type": "object",
+        "required": [
+          "kind",
+          "directPath",
+          "mediaKey",
+          "fileSha256",
+          "fileEncSha256"
+        ],
+        "description": "Attachment of a received message, as sent in `message.received`. The API keeps no copy: send this object back unchanged to `POST /instances/{id}/media/download` to get the file. Binary fields are base64.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "document",
+              "sticker"
+            ]
+          },
+          "mimetype": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "description": "Size in bytes."
+          },
+          "seconds": {
+            "type": "integer",
+            "description": "Audio and video."
+          },
+          "ptt": {
+            "type": "boolean",
+            "description": "A voice note recorded in WhatsApp."
+          },
+          "videoNote": {
+            "type": "boolean",
+            "description": "A round video note (downloads as a normal video)."
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "directPath": {
+            "type": "string"
+          },
+          "mediaKey": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "fileSha256": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "fileEncSha256": {
+            "type": "string",
+            "contentEncoding": "base64"
+          }
+        }
+      },
+      "SharedContact": {
+        "type": "object",
+        "required": [
+          "name",
+          "vcard"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "vcard": {
+            "type": "string",
+            "description": "vCard text; phone numbers are in its TEL lines (`waid=` marks WhatsApp accounts)."
+          }
+        }
+      },
+      "SharedLocation": {
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "live": {
+            "type": "boolean",
+            "description": "A live location: only its starting point is delivered."
+          }
+        }
+      },
+      "SharedPoll": {
+        "type": "object",
+        "required": [
+          "name",
+          "options"
+        ],
+        "description": "A poll someone created. Votes are encrypted to the poll's creator and are not delivered.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "selectable": {
+            "type": "integer",
+            "description": "How many options each person may pick (absent or 0: any)."
+          }
+        }
+      },
+      "QuotedRef": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id of the message answered."
+          },
+          "participant": {
+            "type": "string",
+            "description": "Its sender, when WhatsApp tells it."
+          }
+        }
+      },
+      "EventName": {
+        "type": "string",
+        "enum": [
+          "connection.update",
+          "message.received",
+          "message.status",
+          "group.update",
+          "call.update",
+          "send.paused"
+        ]
+      },
+      "Event": {
+        "type": "object",
+        "required": [
+          "id",
+          "event",
+          "instance",
+          "timestamp",
+          "data"
+        ],
+        "description": "Envelope of every event, the same in webhooks (per instance and global) and in the event monitor.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique per event; a repeated delivery has the same id. Use it to drop duplicates.",
+            "example": "5f1c2a9e8b7d6c5b4a392817"
+          },
+          "event": {
+            "$ref": "#/components/schemas/EventName"
+          },
+          "instance": {
+            "type": "string",
+            "description": "Id of the instance the event belongs to.",
+            "example": "my-number"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server emitted the event (UTC)."
+          },
+          "data": {
+            "type": "object",
+            "description": "Depends on `event`: see the `…Data` schemas."
+          }
+        }
+      },
+      "ConnectionUpdateData": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/InstanceStatus"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Set when the QR flow ended without linking (for example `timeout`: no code was scanned in time)."
+          }
+        }
+      },
+      "MessageReceivedData": {
+        "type": "object",
+        "required": [
+          "id",
+          "chat",
+          "sender",
+          "fromMe",
+          "isGroup",
+          "chatType",
+          "timestamp",
+          "type"
+        ],
+        "description": "A message in any chat of the number, including messages typed on the phone (`fromMe: true`).",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "WhatsApp message id."
+          },
+          "chat": {
+            "type": "string",
+            "description": "Chat JID as WhatsApp sends it. Often a LID (`…@lid`) in private chats."
+          },
+          "sender": {
+            "type": "string",
+            "description": "Sender JID (may be a LID)."
+          },
+          "senderPn": {
+            "type": "string",
+            "description": "Sender's phone-number JID, when known (empty otherwise)."
+          },
+          "chatPn": {
+            "type": "string",
+            "description": "Private chats only: the other person's phone-number JID, when known."
+          },
+          "fromMe": {
+            "type": "boolean",
+            "description": "Sent by this number (through the API or on the phone)."
+          },
+          "isGroup": {
+            "type": "boolean"
+          },
+          "chatType": {
+            "type": "string",
+            "enum": [
+              "private",
+              "group",
+              "status",
+              "broadcast",
+              "newsletter"
+            ],
+            "description": "`status` is WhatsApp Status (stories); `newsletter` is a Channel. Filter out what you do not handle."
+          },
+          "pushName": {
+            "type": "string",
+            "description": "Sender's WhatsApp name."
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "document",
+              "sticker",
+              "reaction",
+              "location",
+              "contact",
+              "contacts",
+              "poll",
+              "event",
+              "group_invite",
+              "revoke",
+              "edit",
+              "other"
+            ],
+            "description": "`revoke`: a message was deleted for everyone; `edit`: a message was edited; `reaction`: emoji in `text` (empty when removed). For these three, `target` is the affected message."
+          },
+          "text": {
+            "type": "string",
+            "description": "Text, caption, new text of an edit, reaction emoji, location name, contact name, poll/event/group name."
+          },
+          "target": {
+            "type": "string",
+            "description": "`revoke`, `edit` and `reaction`: id of the message it refers to."
+          },
+          "media": {
+            "$ref": "#/components/schemas/Media"
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedContact"
+            },
+            "description": "`contact` (one) and `contacts` (several)."
+          },
+          "location": {
+            "$ref": "#/components/schemas/SharedLocation"
+          },
+          "poll": {
+            "$ref": "#/components/schemas/SharedPoll"
+          },
+          "replyTo": {
+            "$ref": "#/components/schemas/QuotedRef"
+          },
+          "rawType": {
+            "type": "string",
+            "description": "`other` only: the WhatsApp message field name, so nothing is silently lost."
+          }
+        }
+      },
+      "MessageStatusData": {
+        "type": "object",
+        "required": [
+          "ids",
+          "chat",
+          "status",
+          "timestamp"
+        ],
+        "description": "A receipt for messages sent by this number.",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Message ids the receipt covers."
+          },
+          "chat": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "delivered",
+              "read",
+              "played"
+            ],
+            "description": "`played`: a voice note or video was played."
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "chatPn": {
+            "type": "string",
+            "description": "Private chats: phone-number JID, when known."
+          },
+          "participant": {
+            "type": "string",
+            "description": "Groups: who sent this receipt (each member sends their own)."
+          },
+          "participantPn": {
+            "type": "string",
+            "description": "Groups: that member's phone-number JID, when known."
+          }
+        }
+      },
+      "GroupUpdateData": {
+        "type": "object",
+        "required": [
+          "chat"
+        ],
+        "description": "Only the fields that changed are present.",
+        "properties": {
+          "chat": {
+            "type": "string",
+            "description": "Group JID."
+          },
+          "sender": {
+            "type": "string",
+            "description": "Who made the change."
+          },
+          "senderPn": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "announce": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "join": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "leave": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "promote": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "demote": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "joinReason": {
+            "type": "string"
+          },
+          "joined": {
+            "type": "boolean",
+            "description": "True when this number joined or was added to the group."
+          },
+          "inviteReset": {
+            "type": "boolean",
+            "description": "The invite link was revoked and a new one made (the link itself is not sent)."
+          }
+        }
+      },
+      "CallUpdateData": {
+        "type": "object",
+        "required": [
+          "callId",
+          "status",
+          "from",
+          "timestamp"
+        ],
+        "description": "The API cannot answer calls; it reports them and can decline them.",
+        "properties": {
+          "callId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "offer",
+              "accept",
+              "reject",
+              "terminate"
+            ],
+            "description": "`offer`: it is ringing."
+          },
+          "from": {
+            "type": "string",
+            "description": "Use it with `POST /instances/{id}/calls/reject`."
+          },
+          "caller": {
+            "type": "string"
+          },
+          "callerPn": {
+            "type": "string",
+            "description": "Caller's phone-number JID, when known."
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "group": {
+            "type": "string",
+            "description": "Group JID for a group call."
+          },
+          "video": {
+            "type": "boolean",
+            "description": "`offer` only."
+          },
+          "isGroup": {
+            "type": "boolean",
+            "description": "Present on some offers: a group call."
+          },
+          "autoRejected": {
+            "type": "boolean",
+            "description": "The call was declined because `rejectCalls` is on."
+          },
+          "reason": {
+            "type": "string",
+            "description": "`terminate` only, when WhatsApp tells it."
+          }
+        }
+      },
+      "SendPausedData": {
+        "type": "object",
+        "required": [
+          "failures",
+          "until",
+          "lastError"
+        ],
+        "properties": {
+          "failures": {
+            "type": "integer",
+            "description": "Failed sends in a row that tripped the pause (`SEND_PAUSE_AFTER_FAILURES`)."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastError": {
+            "type": "string"
+          }
+        }
+      },
+      "JsonRpcRequest": {
+        "type": "object",
+        "required": [
+          "jsonrpc",
+          "method"
+        ],
+        "properties": {
+          "jsonrpc": {
+            "type": "string",
+            "enum": [
+              "2.0"
+            ]
+          },
+          "id": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Leave out for notifications."
+          },
+          "method": {
+            "type": "string",
+            "description": "`initialize`, `tools/list`, `tools/call`, …",
+            "example": "tools/call"
+          },
+          "params": {
+            "type": "object"
+          }
+        }
+      },
+      "JsonRpcResponse": {
+        "type": "object",
+        "required": [
+          "jsonrpc"
+        ],
+        "properties": {
+          "jsonrpc": {
+            "type": "string",
+            "enum": [
+              "2.0"
+            ]
+          },
+          "id": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Invalid request: bad JSON, unknown field, or a value that cannot work. The message says which.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "invalid JSON body"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing or wrong key. An instance key for another instance gets the same answer as an unknown key.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "invalid API key for this instance"
+            }
+          }
+        }
+      },
+      "AdminUnauthorized": {
+        "description": "Missing or wrong admin key.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "invalid or missing admin key"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "The instance does not exist.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "instance not found"
+            }
+          }
+        }
+      },
+      "NotConnected": {
+        "description": "The instance is not connected (link it first, or wait for it to reconnect).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "instance is not connected"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Refused by the sending limits (queue full, pace, daily limit or pause after failures). Nothing was sent. WhatsApp itself rate limiting a group action also answers 429, with only `error`.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/RateLimitError"
+            },
+            "example": {
+              "error": "the sending limit of this instance was reached",
+              "retryAfter": 12
+            }
+          }
+        }
+      },
+      "NotOnWhatsApp": {
+        "description": "The phone number has no WhatsApp account (checked with and without the Brazilian ninth digit).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "this number is not on WhatsApp: +5511900000099 (checked with and without the ninth digit)"
+            }
+          }
+        }
+      },
+      "SendFailed": {
+        "description": "WhatsApp did not accept the message.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "WhatsApp did not accept the message: ..."
+            }
+          }
+        }
+      },
+      "Timeout": {
+        "description": "The operation timed out.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "the operation timed out"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "The file or the request body is larger than allowed (`MEDIA_MAX_MB`, or 1 MB for JSON bodies).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "media is larger than the configured limit (MEDIA_MAX_MB)"
+            }
+          }
+        }
+      },
+      "Internal": {
+        "description": "Unexpected server error (details go to the server log).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "internal error"
+            }
+          }
+        }
+      },
+      "GroupForbidden": {
+        "description": "WhatsApp refused: this number is not allowed to do this (usually: not a group admin).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "WhatsApp refused: this number is not allowed to do this (admin required?)"
+            }
+          }
+        }
+      },
+      "GroupNotFound": {
+        "description": "Group not found, this number is not in it, or the instance does not exist.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "group not found, or this number is not in it"
+            }
+          }
+        }
+      }
+    }
+  }
+}

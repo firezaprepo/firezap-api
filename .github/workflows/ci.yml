@@ -1,5 +1,9 @@
 # Tests every push and pull request. Pushes to main publish the image
-# ghcr.io/firezaprepo/firezap-api:latest (amd64 and arm64); tags vX.Y.Z publish :X.Y.Z too.
+# ghcr.io/firezaprepo/firezap-api:latest (amd64 and arm64); tags vX.Y.Z publish :X.Y.Z too and
+# create the GitHub release with that version's section of CHANGELOG.md.
+#
+# To release: set Version in internal/httpapi/server.go, add the section to CHANGELOG.md, commit,
+# then `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`.
 name: CI
 
 on:
@@ -26,6 +30,8 @@ jobs:
       - run: test -z "$(gofmt -l .)" || { gofmt -l .; echo "run gofmt"; exit 1; }
       - run: go vet ./...
       - run: go test ./...
+      - name: JavaScript syntax (dashboard and docs page)
+        run: for f in internal/dashboard/web/*.js internal/docsite/*.js; do node --check "$f"; done
       - name: shellcheck install.sh
         run: shellcheck -S warning install.sh
 
@@ -62,3 +68,23 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  release:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release notes from CHANGELOG.md (fails if the tag and the code disagree)
+        run: sh .github/release-notes.sh "${GITHUB_REF_NAME#v}" "$GITHUB_REPOSITORY" > notes.md
+      - name: Create or update the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          fi

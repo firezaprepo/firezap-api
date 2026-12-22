@@ -1,6 +1,9 @@
 package httpapi
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"net/http"
 	"strconv"
 )
@@ -17,6 +20,12 @@ func (s *Server) webhookFailures(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.listFailures(w, r, id)
+}
+
+// listFailures answers with the failed events of an instance (id) or of the global webhook
+// (id == "").
+func (s *Server) listFailures(w http.ResponseWriter, r *http.Request, id string) {
 	limit := 100
 	if v := r.URL.Query().Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -43,34 +52,48 @@ func (s *Server) webhookFailuresAct(retry bool) http.HandlerFunc {
 			s.fail(w, err)
 			return
 		}
-		var body struct {
-			IDs []int64 `json:"ids"`
-		}
-		if r.ContentLength != 0 && !decode(w, r, &body) {
-			return
-		}
-		if len(body.IDs) > maxFailureList {
-			writeError(w, http.StatusBadRequest, "send at most 500 ids")
-			return
-		}
-		var (
-			n   int64
-			err error
-		)
-		out := s.store.Outbox()
-		if retry {
-			n, err = out.RetryFailed(r.Context(), id, body.IDs)
-		} else {
-			n, err = out.DiscardFailed(r.Context(), id, body.IDs)
-		}
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		key := "discarded"
-		if retry {
-			key = "requeued"
-		}
-		writeJSON(w, http.StatusOK, map[string]any{key: n})
+		s.actOnFailures(w, r, id, retry)
 	}
+}
+
+// actOnFailures sends again or deletes failed events of an instance (id) or of the global
+// webhook (id == "").
+func (s *Server) actOnFailures(w http.ResponseWriter, r *http.Request, id string, retry bool) {
+	var body struct {
+		IDs []int64 `json:"ids"`
+	}
+	// The body is optional; a chunked request has no Content-Length, so look at the bytes.
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "request body is too large")
+		return
+	}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&body) != nil {
+			writeError(w, http.StatusBadRequest, "invalid JSON body")
+			return
+		}
+	}
+	if len(body.IDs) > maxFailureList {
+		writeError(w, http.StatusBadRequest, "send at most 500 ids")
+		return
+	}
+	var n int64
+	out := s.store.Outbox()
+	if retry {
+		n, err = out.RetryFailed(r.Context(), id, body.IDs)
+	} else {
+		n, err = out.DiscardFailed(r.Context(), id, body.IDs)
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	key := "discarded"
+	if retry {
+		key = "requeued"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{key: n})
 }

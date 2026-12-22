@@ -58,6 +58,11 @@ type Config struct {
 	// WebhookFailedRetention is how long events that could not be delivered are kept for a
 	// retry from the dashboard or the API. 0 = drop them once the last attempt fails.
 	WebhookFailedRetention time.Duration
+
+	// DBConnectTimeout is how long the server keeps trying to reach the database when it
+	// starts. After a reboot the database container may come up after the API; without the
+	// wait the API would exit and depend on the restart policy to try again.
+	DBConnectTimeout time.Duration
 }
 
 // maxScheduleDays bounds the schedules: a year of daily values is far more than anyone needs.
@@ -171,6 +176,7 @@ func load(getenv func(string) string) (Config, error) {
 	cfg.SendBreakerThreshold = intIn("SEND_PAUSE_AFTER_FAILURES", "5", 0, 1000)
 	cfg.SendBreakerCooldown = time.Duration(intIn("SEND_PAUSE_MINUTES", "15", 1, 1440)) * time.Minute
 	cfg.WebhookFailedRetention = time.Duration(intIn("WEBHOOK_FAILED_RETENTION_HOURS", "72", 0, 720)) * time.Hour
+	cfg.DBConnectTimeout = time.Duration(intIn("DB_CONNECT_TIMEOUT_SECONDS", "120", 1, 3600)) * time.Second
 
 	switch strings.ToLower(get("WEBHOOK_ALLOW_PRIVATE", "false")) {
 	case "true", "1", "yes":
