@@ -39,7 +39,8 @@ func ParseRecipient(to string) (types.JID, error) {
 }
 
 // MessageContent returns a simple kind ("text", "image", "video", "audio", "document",
-// "sticker", "reaction", "location", "contact", "contacts" or "other") and the text or caption of a message.
+// "sticker", "reaction", "location", "contact", "contacts", "poll", "event", "group_invite" or
+// "other") and the text or caption of a message.
 func MessageContent(m *waE2E.Message) (kind, text string) {
 	switch {
 	case m == nil:
@@ -66,7 +67,28 @@ func MessageContent(m *waE2E.Message) (kind, text string) {
 		return "contact", m.GetContactMessage().GetDisplayName()
 	case m.GetContactsArrayMessage() != nil:
 		return "contacts", m.GetContactsArrayMessage().GetDisplayName()
+	case m.GetPtvMessage() != nil: // video note (round video)
+		return "video", m.GetPtvMessage().GetCaption()
+	case m.GetLiveLocationMessage() != nil:
+		return "location", m.GetLiveLocationMessage().GetCaption()
+	case pollOf(m) != nil:
+		return "poll", pollOf(m).GetName()
+	case m.GetEventMessage() != nil:
+		return "event", m.GetEventMessage().GetName()
+	case m.GetGroupInviteMessage() != nil:
+		return "group_invite", m.GetGroupInviteMessage().GetGroupName()
 	default:
 		return "other", ""
 	}
+}
+
+// pollOf returns the poll a message creates, in any of the versions WhatsApp uses.
+func pollOf(m *waE2E.Message) *waE2E.PollCreationMessage {
+	for _, p := range []*waE2E.PollCreationMessage{m.GetPollCreationMessage(), m.GetPollCreationMessageV2(),
+		m.GetPollCreationMessageV3(), m.GetPollCreationMessageV5()} {
+		if p != nil {
+			return p
+		}
+	}
+	return nil
 }

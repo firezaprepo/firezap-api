@@ -6,6 +6,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // Description is what a received message means for an integration.
@@ -18,6 +19,18 @@ type Description struct {
 	// Contacts are the cards of "contact" (one) and "contacts" (several) messages.
 	Contacts []SharedContact
 	Location *SharedLocation // "location" messages
+	Poll     *SharedPoll     // "poll" messages
+	// RawType names the WhatsApp message field of an "other" message (e.g.
+	// "scheduledCallCreationMessage"), so an integration can at least say what arrived.
+	RawType string
+}
+
+// SharedPoll is a poll someone created. Votes are end-to-end encrypted to the poll's creator
+// and are not delivered.
+type SharedPoll struct {
+	Name       string   `json:"name"`
+	Options    []string `json:"options"`
+	Selectable uint32   `json:"selectable,omitempty"` // how many options each person may pick (0 = any)
 }
 
 // SharedContact is a contact card someone sent: its name and the vCard, which carries the
@@ -34,6 +47,7 @@ type SharedLocation struct {
 	Name      string  `json:"name,omitempty"`
 	Address   string  `json:"address,omitempty"`
 	URL       string  `json:"url,omitempty"`
+	Live      bool    `json:"live,omitempty"` // a live location: this is where it started
 }
 
 // sharedOf returns the contact cards and the location a message carries.
@@ -52,6 +66,11 @@ func sharedOf(m *waE2E.Message) ([]SharedContact, *SharedLocation) {
 		l := m.GetLocationMessage()
 		return nil, &SharedLocation{Latitude: l.GetDegreesLatitude(), Longitude: l.GetDegreesLongitude(),
 			Name: l.GetName(), Address: l.GetAddress(), URL: l.GetURL()}
+	case m.GetLiveLocationMessage() != nil:
+		// Only the first position arrives as a message; the updates are not delivered.
+		l := m.GetLiveLocationMessage()
+		return nil, &SharedLocation{Latitude: l.GetDegreesLatitude(), Longitude: l.GetDegreesLongitude(),
+			Name: l.GetCaption(), Live: true}
 	}
 	return nil, nil
 }
@@ -83,11 +102,21 @@ func Describe(m *waE2E.Message) Description {
 		return Description{Kind: "reaction", Text: rm.GetText(), Target: rm.GetKey().GetID(), Deliver: true}
 	}
 	kind, text := MessageContent(m)
-	if kind == "other" && isPlumbingOnly(m) {
+	if kind == "other" && (isPlumbingOnly(m) || isSilent(m)) {
 		return Description{Kind: "other"}
 	}
 	contacts, location := sharedOf(m)
-	return Description{Kind: kind, Text: text, Deliver: true, Media: MediaOf(m), Contacts: contacts, Location: location}
+	d := Description{Kind: kind, Text: text, Deliver: true, Media: MediaOf(m), Contacts: contacts, Location: location}
+	if p := pollOf(m); p != nil {
+		d.Poll = &SharedPoll{Name: p.GetName(), Selectable: p.GetSelectableOptionsCount()}
+		for _, o := range p.GetOptions() {
+			d.Poll.Options = append(d.Poll.Options, o.GetOptionName())
+		}
+	}
+	if kind == "other" {
+		d.RawType = rawType(m)
+	}
+	return d
 }
 
 // isPlumbingOnly reports whether a message has nothing but encryption or context metadata:
@@ -147,4 +176,29 @@ func ChatType(chat types.JID) string {
 	default:
 		return "private"
 	}
+}
+
+// isSilent reports messages that change something around a chat but are not themselves
+// something to show: encrypted poll votes and event answers (only the creator's phone can read
+// them), encrypted reactions, the "album" header whose photos arrive one by one, and pin or
+// keep-in-chat changes.
+func isSilent(m *waE2E.Message) bool {
+	return m.GetPollUpdateMessage() != nil || m.GetEncReactionMessage() != nil ||
+		m.GetEncEventResponseMessage() != nil || m.GetAlbumMessage() != nil ||
+		m.GetPinInChatMessage() != nil || m.GetKeepInChatMessage() != nil
+}
+
+// rawType returns the name of the first content field set in a message, skipping the
+// encryption and context parts every message may carry.
+func rawType(m *waE2E.Message) string {
+	name := ""
+	m.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+		switch fd.JSONName() {
+		case "senderKeyDistributionMessage", "messageContextInfo":
+			return true
+		}
+		name = fd.JSONName()
+		return false
+	})
+	return name
 }

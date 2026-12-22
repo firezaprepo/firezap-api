@@ -723,6 +723,12 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		if d.Location != nil {
 			data["location"] = d.Location
 		}
+		if d.Poll != nil {
+			data["poll"] = d.Poll
+		}
+		if d.RawType != "" {
+			data["rawType"] = d.RawType
+		}
 		if ChatType(e.Info.Chat) == "private" {
 			// In a private chat the chat is the other person: the sender when they wrote to us,
 			// the recipient when the message was sent from this number.

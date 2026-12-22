@@ -32,8 +32,9 @@ type Media struct {
 	Mimetype      string `json:"mimetype,omitempty"`
 	FileName      string `json:"fileName,omitempty"`
 	Size          uint64 `json:"size,omitempty"`
-	Seconds       uint32 `json:"seconds,omitempty"` // audio and video
-	PTT           bool   `json:"ptt,omitempty"`     // true for a voice note recorded in WhatsApp
+	Seconds       uint32 `json:"seconds,omitempty"`   // audio and video
+	PTT           bool   `json:"ptt,omitempty"`       // true for a voice note recorded in WhatsApp
+	VideoNote     bool   `json:"videoNote,omitempty"` // true for a round video note
 	Width         uint32 `json:"width,omitempty"`
 	Height        uint32 `json:"height,omitempty"`
 	DirectPath    string `json:"directPath"`
@@ -56,6 +57,12 @@ func MediaOf(m *waE2E.Message) *Media {
 		x := m.GetVideoMessage()
 		return &Media{Kind: "video", Mimetype: x.GetMimetype(), Size: x.GetFileLength(), Seconds: x.GetSeconds(),
 			Width: x.GetWidth(), Height: x.GetHeight(),
+			DirectPath: x.GetDirectPath(), MediaKey: x.GetMediaKey(), FileSHA256: x.GetFileSHA256(), FileEncSHA256: x.GetFileEncSHA256()}
+	case m.GetPtvMessage() != nil:
+		// A video note is a normal video file shown as a circle: it downloads as "video".
+		x := m.GetPtvMessage()
+		return &Media{Kind: "video", Mimetype: x.GetMimetype(), Size: x.GetFileLength(), Seconds: x.GetSeconds(),
+			Width: x.GetWidth(), Height: x.GetHeight(), VideoNote: true,
 			DirectPath: x.GetDirectPath(), MediaKey: x.GetMediaKey(), FileSHA256: x.GetFileSHA256(), FileEncSHA256: x.GetFileEncSHA256()}
 	case m.GetAudioMessage() != nil:
 		x := m.GetAudioMessage()
