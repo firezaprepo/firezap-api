@@ -90,8 +90,14 @@ func listTypeName(t int) string {
 	return strconv.Itoa(t)
 }
 
+// shownName drops the direction marks WhatsApp puts around the names of its own lists
+// ("\u200eNão lidas"). The stored name keeps them, so an edit sends back what WhatsApp sent.
+func shownName(name string) string {
+	return strings.Trim(name, "\u200e\u200f\u202a\u202b\u202c\u2066\u2067\u2068\u2069")
+}
+
 func publicLabel(l store.Label) Label {
-	return Label{ID: l.ID, Name: l.Name, Color: l.Color, Type: listTypeName(l.ListType),
+	return Label{ID: l.ID, Name: shownName(l.Name), Color: l.Color, Type: listTypeName(l.ListType),
 		PredefinedID: l.PredefinedID, Chats: l.Chats, UpdatedAt: l.UpdatedAt}
 }
 
@@ -204,7 +210,7 @@ func (m *Manager) handleLabel(rt *runtime, cli *whatsmeow.Client, evt any) {
 			m.log.Warn("labels: could not store a label", "instance", id, "error", err)
 		}
 		if !e.FromFullSync {
-			d := map[string]any{"labelId": e.LabelID, "name": e.Action.GetName(), "color": e.Action.GetColor(),
+			d := map[string]any{"labelId": e.LabelID, "name": shownName(e.Action.GetName()), "color": e.Action.GetColor(),
 				"deleted": e.Action.GetDeleted()}
 			if t := listTypeName(int(e.Action.GetType())); t != "" {
 				d["type"] = t

@@ -260,3 +260,12 @@ func TestListTypeName(t *testing.T) {
 		t.Fatal(listTypeName(0), listTypeName(5), listTypeName(999))
 	}
 }
+
+func TestShownName(t *testing.T) {
+	if got := shownName("\u200eNão lidas"); got != "Não lidas" {
+		t.Fatalf("%q", got)
+	}
+	if got := shownName("VIP"); got != "VIP" {
+		t.Fatalf("%q", got)
+	}
+}
