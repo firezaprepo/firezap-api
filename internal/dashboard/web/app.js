@@ -177,12 +177,13 @@ function render() {
 
 async function refresh() {
   let data;
-  try { data = await api("GET", "/instances"); } catch (e) { if (adminKey) toast(e.message); return; }
+  try { data = await api("GET", "/instances"); } catch (e) { if (adminKey) toast(e.message); return false; }
   instances = (data && data.instances) || [];
   loaded = true;
   for (const id of [...selected]) if (!byId(id)) selected.delete(id);
   render();
   loadPhotos();
+  return true;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -1045,7 +1046,17 @@ async function start() {
   });
   $("logout").addEventListener("click", () => signOut(""));
   $("new-instance").addEventListener("click", createDialog);
-  $("refresh").addEventListener("click", () => refresh());
+  // The list refreshes by itself every few seconds, so a click must show that it did something.
+  $("refresh").addEventListener("click", async () => {
+    const b = $("refresh");
+    if (b.disabled) return;
+    b.disabled = true;
+    b.classList.add("spinning");
+    const started = Date.now();
+    const ok = await refresh();
+    setTimeout(() => { b.classList.remove("spinning"); b.disabled = false; }, Math.max(0, 500 - (Date.now() - started)));
+    if (ok) toast(t("refreshed"));
+  });
   $("search").addEventListener("input", renderList);
   $("filter").addEventListener("change", renderList);
   $("select-mode").addEventListener("click", () => { selectMode = !selectMode; if (!selectMode) selected.clear(); renderList(); });

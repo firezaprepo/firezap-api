@@ -173,3 +173,6 @@ ul.events li { border-bottom: 1px solid var(--line); }
 pre.code { margin: 0 12px 10px; padding: 10px; background: var(--code-bg, rgba(127, 127, 127, .1)); border-radius: 6px; overflow: auto; max-height: 40vh; font-family: ui-monospace, Consolas, monospace; font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 a.button-link { display: inline-block; white-space: nowrap; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); text-decoration: none; color: var(--text); }
 a.button-link:hover { border-color: var(--brand); }
+button.icon.spinning { animation: fz-spin .6s linear infinite; }
+@keyframes fz-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button.icon.spinning { animation: none; opacity: .5; } }
