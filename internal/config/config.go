@@ -23,6 +23,9 @@ type Config struct {
 	WebhookTimeout  time.Duration
 	DefaultLanguage string
 	LogLevel        string
+	// DeviceName is the name the phone shows under "Linked devices" for numbers linked from
+	// now on. Numbers already linked keep the name they were linked with.
+	DeviceName string
 	// WebhookAllowPrivate lets webhooks reach loopback and private networks. Off by default:
 	// with it on, whoever can set a webhook can make the server call into its own network.
 	WebhookAllowPrivate bool
@@ -108,6 +111,10 @@ func load(getenv func(string) string) (Config, error) {
 		PanelURL:        strings.TrimRight(get("PANEL_URL", ""), "/"),
 		DefaultLanguage: get("DEFAULT_LANGUAGE", "en"),
 		LogLevel:        strings.ToLower(get("LOG_LEVEL", "info")),
+		DeviceName:      get("DEVICE_NAME", "FireZAP"),
+	}
+	if r := []rune(cfg.DeviceName); len(r) > 50 {
+		cfg.DeviceName = string(r[:50])
 	}
 
 	var errs []error

@@ -206,6 +206,7 @@ Toda a configuração vem de variáveis de ambiente (`.env`). A lista completa v
 | `WEBHOOK_FAILED_RETENTION_HOURS` | Por quanto tempo os eventos que não foram entregues ficam guardados para reenvio (`0` = descarta) | `72` |
 | `WEBHOOK_ALLOW_PRIVATE` | Permite webhook para loopback e redes privadas (mesma máquina ou rede Docker). Deixe `false` se outras pessoas puderem configurar webhooks; os metadados da nuvem continuam bloqueados | `false` |
 | `DEFAULT_LANGUAGE` | Idioma do painel: `en` ou `pt-BR` | `en` |
+| `DEVICE_NAME` | Nome que o celular mostra em "Aparelhos conectados" (até 50 caracteres). Vai no momento do pareamento: números já pareados mantêm o nome antigo até serem pareados de novo | `FireZAP` |
 | `LOG_LEVEL` | `debug`, `info`, `warn` ou `error` | `info` |
 
 > [!IMPORTANT]

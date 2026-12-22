@@ -204,6 +204,7 @@ All settings come from environment variables (`.env`). The full list will live i
 | `WEBHOOK_FAILED_RETENTION_HOURS` | How long events that could not be delivered are kept to be sent again (`0` = drop them) | `72` |
 | `WEBHOOK_ALLOW_PRIVATE` | Allow webhooks to loopback and private networks (same host or Docker network). Keep `false` if other people can set webhooks; cloud metadata stays blocked | `false` |
 | `DEFAULT_LANGUAGE` | Dashboard language: `en` or `pt-BR` | `en` |
+| `DEVICE_NAME` | Name the phone shows under "Linked devices" (up to 50 characters). Sent when a number is linked: numbers already linked keep their old name until linked again | `FireZAP` |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error` | `info` |
 
 > [!IMPORTANT]

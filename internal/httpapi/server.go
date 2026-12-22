@@ -27,7 +27,7 @@ import (
 )
 
 // Version is the API version reported by the root endpoint.
-const Version = "0.6.0-dev"
+const Version = "0.6.1-dev"
 
 const (
 	maxBody       = 1 << 20 // 1 MB

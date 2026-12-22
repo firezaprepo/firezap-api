@@ -18,6 +18,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver
 	// Time zones inside the binary: the daily limits restart at midnight in TZ, and the image
 	// has no zoneinfo of its own.
+	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	wastore "go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	waLog "go.mau.fi/whatsmeow/util/log"
@@ -67,8 +68,11 @@ func run() error {
 		return fmt.Errorf("migrate: %w", err)
 	}
 
-	// The name shown on the phone under "Linked devices".
-	wastore.SetOSInfo("FireZAP API", [3]uint32{0, 4, 0})
+	// The name shown on the phone under "Linked devices". With the platform left as unknown
+	// the phone ignores the name and shows "Other device"; as a desktop it shows the name.
+	// It is sent when a number is linked, so numbers already linked keep their old name.
+	wastore.SetOSInfo(cfg.DeviceName, [3]uint32{0, 6, 0})
+	wastore.DeviceProps.PlatformType = waCompanionReg.DeviceProps_DESKTOP.Enum()
 	container := sqlstore.NewWithDB(db, "postgres", wlog.Sub("store"))
 	if err := container.Upgrade(ctx); err != nil {
 		return fmt.Errorf("prepare session store: %w", err)

@@ -145,3 +145,19 @@ func TestDailySchedulesAndPause(t *testing.T) {
 		t.Fatalf("0 must turn the retention off: %v", err)
 	}
 }
+
+func TestDeviceName(t *testing.T) {
+	base := map[string]string{"FZ_ADMIN_KEY": strings.Repeat("k", 32), "DATABASE_URL": "postgres://u:p@localhost/db"}
+	cfg, err := load(env(base))
+	if err != nil || cfg.DeviceName != "FireZAP" {
+		t.Fatalf("default device name = %q, %v", cfg.DeviceName, err)
+	}
+	base["DEVICE_NAME"] = "  Loja Centro  "
+	if cfg, _ = load(env(base)); cfg.DeviceName != "Loja Centro" {
+		t.Fatalf("device name = %q", cfg.DeviceName)
+	}
+	base["DEVICE_NAME"] = strings.Repeat("é", 80)
+	if cfg, _ = load(env(base)); len([]rune(cfg.DeviceName)) != 50 {
+		t.Fatalf("long device name kept %d runes", len([]rune(cfg.DeviceName)))
+	}
+}
