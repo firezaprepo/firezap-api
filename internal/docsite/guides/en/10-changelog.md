@@ -22,6 +22,10 @@ Each version is published three ways:
 - MCP tools `list_labels`, `get_chat_labels` and `label_chat`.
 - Dashboard: the labels of each number on the instance page.
 
+### Fixed
+
+- Dashboard: the refresh button spins and confirms; before, a click showed nothing.
+
 ## 0.8.0 — 2026-12-22
 
 ### Added

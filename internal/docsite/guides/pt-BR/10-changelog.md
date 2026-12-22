@@ -23,6 +23,10 @@ Cada versão é publicada de três formas:
 - Ferramentas MCP `list_labels`, `get_chat_labels` e `label_chat`.
 - Painel: as etiquetas de cada número na página da instância.
 
+### Corrigido
+
+- Painel: o botão de atualizar gira e confirma; antes, o clique não mostrava nada.
+
 ## 0.8.0 — 22/12/2026
 
 ### Novidades

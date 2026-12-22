@@ -20,6 +20,10 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - Dashboard: the labels of each number on the instance page, with create, delete and read again.
 - Documentation: a Labels guide.
 
+### Fixed
+- Dashboard: the refresh button spins and confirms; before, a click showed nothing (the list
+  already refreshes every few seconds) and looked broken.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added
