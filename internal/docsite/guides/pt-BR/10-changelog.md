@@ -12,6 +12,29 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.10.0 — 23/12/2026
+
+### Novidades
+
+- Modo Cloud API: uma instância pode usar um número da plataforma oficial WhatsApp Business da
+  Meta em vez de um aparelho conectado, nas mesmas rotas e eventos. Configure com
+  `PUT /instances/{id}/cloud` (a Meta é consultada antes, então um token errado é recusado na
+  hora); os webhooks da Meta chegam em `/cloud/{id}/webhook`, conferidos com a chave secreta do
+  app. Ver [Modo Cloud API](13-cloud-api.md).
+- Templates: enviar (`POST /instances/{id}/messages/template`) e gerenciar (listar, enviar para
+  análise, editar, apagar); a análise da Meta chega como evento `template.status`.
+- Botões de resposta e listas (`/messages/buttons`, `/messages/list`); a escolha chega como
+  `button_reply` ou `list_reply`.
+- A janela de 24 horas: mensagem livre para um contato que sabidamente escreveu pela última vez
+  há mais de 24 horas é recusada com `422`.
+- `message.status` ganha `sent` e `failed`; os erros da Meta trazem `metaCode`.
+- Ferramentas do MCP `send_template`, `send_buttons`, `send_list` e `list_templates`.
+- Painel: aba Cloud API ao conectar.
+
+### Mudanças
+
+- Em `message.received`, `media` deixa de fora os campos que não tem.
+
 ## 0.9.0 — 22/12/2026
 
 ### Novidades

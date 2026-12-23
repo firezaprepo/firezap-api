@@ -98,6 +98,11 @@ Planejados para as primeiras versões:
 **Etiquetas do WhatsApp Business**
 - Listar, criar, renomear, trocar a cor e apagar etiquetas; etiquetar conversas e mensagens; alterações feitas no celular chegam como eventos
 
+**Modo Cloud API (oficial)**
+- Usar um número da plataforma oficial da Meta nas mesmas rotas e eventos: texto, mídia, reações, confirmação de leitura, download de mídia
+- Enviar e gerenciar templates (listar, enviar para análise, editar, apagar, eventos da análise), botões de resposta e listas
+- A janela de 24 horas conferida antes do envio; erros da Meta traduzidos em códigos HTTP
+
 **Integrações**
 - Webhooks para todos os eventos, com assinatura e caixa de saída: nada se perde se o servidor reiniciar ou o receptor cair, e o que desistiu pode ser reenviado
 - Webhook global que recebe os eventos de todas as instâncias, e monitor de eventos ao vivo (Server-Sent Events) que funciona mesmo sem webhook
@@ -259,6 +264,13 @@ em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`.
 | `POST` | `/instances/{id}/messages/media` | Enviar imagem, vídeo, documento, áudio ou figurinha |
 | `POST` | `/instances/{id}/media/download` | Baixar um arquivo recebido |
 | `POST` | `/instances/{id}/messages/reaction` | Reagir a uma mensagem |
+| `GET` `PUT` `DELETE` | `/instances/{id}/cloud` | Modo Cloud API: ler, gravar ou remover a configuração do número |
+| `POST` | `/instances/{id}/messages/template` | Enviar um template aprovado (Cloud API) |
+| `POST` | `/instances/{id}/messages/buttons` | Enviar botões de resposta (Cloud API) |
+| `POST` | `/instances/{id}/messages/list` | Enviar uma lista (Cloud API) |
+| `GET` `POST` | `/instances/{id}/templates` | Listar ou enviar templates para análise (Cloud API) |
+| `PUT` `DELETE` | `/instances/{id}/templates/{template}` | Editar ou apagar um template (Cloud API) |
+| `GET` `POST` | `/cloud/{id}/webhook` | Onde chegam os webhooks da Meta (sem chave; assinados com a chave secreta do app) |
 | `POST` | `/instances/{id}/messages/edit` | Editar o texto de uma mensagem enviada |
 | `POST` | `/instances/{id}/messages/delete` | Apagar uma mensagem para todos |
 | `GET` | `/instances/{id}/groups` | Listar grupos |
@@ -631,7 +643,8 @@ HTTP). Adicione-o a um cliente MCP com uma chave de API:
 
 Ferramentas: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete_message`,
 `check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `list_labels`,
-`get_chat_labels`, `label_chat`, `get_instance` e, com a
+`get_chat_labels`, `label_chat`, `send_template`, `send_buttons`, `send_list`, `list_templates`,
+`get_instance` e, com a
 chave de admin, `list_instances` (aí as outras ferramentas pedem o argumento `instance`). Cada
 ferramenta roda a mesma rota REST, então valem as mesmas validações e limites de envio. Prefira
 a chave de uma instância, ou melhor ainda uma chave limitada: assim o agente só alcança aquele
@@ -682,7 +695,7 @@ ficar numa versão, instale com `--version X.Y.Z` (ou defina `FZ_VERSION` no `.e
 - [x] **v0.7** — Página de documentação em `/docs/` com a referência OpenAPI 3.1, webhook global, monitor de eventos ao vivo, servidor MCP, espera pelo banco ao iniciar
 - [x] **v0.8** — Chaves limitadas (leitura ou envio, se quiser só alguns chats), `GET /instances/{id}/webhook`, configurações alteradas por partes, `PUBLIC_URL` em uso
 - [x] **v0.9** — Etiquetas do WhatsApp Business (listar, criar, editar, apagar, etiquetar conversas e mensagens, eventos)
-- [ ] **v0.10** — Modo Cloud API (oficial) nos mesmos endpoints
+- [x] **v0.10** — Modo Cloud API (oficial) nos mesmos endpoints, com templates, botões de resposta e listas
 - [ ] **v1.0** — Ajustes para produção
 
 Ideias e prioridades são discutidas nas [Issues](https://github.com/firezaprepo/firezap-api/issues).

@@ -80,6 +80,10 @@ Use HTTPS: a chave vai em toda requisição.
 | `list_labels` | | `GET /instances/{id}/labels` |
 | `get_chat_labels` | `jid` | `GET /instances/{id}/chats/{jid}/labels` |
 | `label_chat` | `labelId`, `chat`, `labeled`? | `POST /instances/{id}/labels/{labelId}/chats` |
+| `send_template` | `to`, `name`, `language`, `components`? | `POST /instances/{id}/messages/template` |
+| `send_buttons` | `to`, `text`, `buttons` (lista de `id`, `title`), `header`?, `footer`? | `POST /instances/{id}/messages/buttons` |
+| `send_list` | `to`, `text`, `button`, `sections` (lista de `title`?, `rows`), `header`?, `footer`? | `POST /instances/{id}/messages/list` |
+| `list_templates` | | `GET /instances/{id}/templates` |
 
 `?` marca argumento opcional. Com a chave de admin, acrescente `instance` (o id da instância) em
 todas as ferramentas, menos `list_instances`. Os argumentos significam o mesmo que os campos da

@@ -11,6 +11,29 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.10.0 — 2026-12-23
+
+### Added
+
+- Cloud API mode: an instance can use a phone number of Meta's official WhatsApp Business
+  Platform instead of a linked device, behind the same routes and events. Configure it with
+  `PUT /instances/{id}/cloud` (Meta is asked for the number first, so a wrong token is refused at
+  once); Meta's webhooks arrive at `/cloud/{id}/webhook`, checked with the app secret. See
+  [Cloud API mode](13-cloud-api.md).
+- Templates: send them (`POST /instances/{id}/messages/template`) and manage them (list, submit,
+  edit, delete); Meta's review arrives as the `template.status` event.
+- Reply buttons and lists (`/messages/buttons`, `/messages/list`); the choice arrives as
+  `button_reply` or `list_reply`.
+- The 24-hour window: a free-form message to a contact known to have last written more than 24
+  hours ago is refused with `422`.
+- `message.status` gains `sent` and `failed`; Meta's errors carry `metaCode`.
+- MCP tools `send_template`, `send_buttons`, `send_list` and `list_templates`.
+- Dashboard: a Cloud API tab when connecting.
+
+### Changed
+
+- In `message.received`, `media` leaves out the fields it does not have.
+
 ## 0.9.0 — 2026-12-22
 
 ### Added

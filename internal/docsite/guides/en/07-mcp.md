@@ -80,6 +80,10 @@ Use HTTPS: the key travels in every request.
 | `list_labels` | | `GET /instances/{id}/labels` |
 | `get_chat_labels` | `jid` | `GET /instances/{id}/chats/{jid}/labels` |
 | `label_chat` | `labelId`, `chat`, `labeled`? | `POST /instances/{id}/labels/{labelId}/chats` |
+| `send_template` | `to`, `name`, `language`, `components`? | `POST /instances/{id}/messages/template` |
+| `send_buttons` | `to`, `text`, `buttons` (list of `id`, `title`), `header`?, `footer`? | `POST /instances/{id}/messages/buttons` |
+| `send_list` | `to`, `text`, `button`, `sections` (list of `title`?, `rows`), `header`?, `footer`? | `POST /instances/{id}/messages/list` |
+| `list_templates` | | `GET /instances/{id}/templates` |
 
 `?` marks optional arguments. With the admin key, add `instance` (the instance id) to every tool
 except `list_instances`. The arguments mean the same as the fields of the REST route: see the API

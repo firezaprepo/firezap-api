@@ -98,6 +98,11 @@ Planned for the first releases:
 **WhatsApp Business labels**
 - List, create, rename, recolor and delete labels; label chats and messages; changes made on the phone arrive as events
 
+**Cloud API (official) mode**
+- Use a number of Meta's official platform behind the same routes and events: text, media, reactions, read receipts, media download
+- Send and manage templates (list, submit, edit, delete, review events), reply buttons and lists
+- The 24-hour window checked before sending; Meta's errors translated to HTTP status codes
+
 **Integrations**
 - Webhooks for every event, with signature verification and an outbox: nothing is lost when the server restarts or the receiver is down, and events that give up can be sent again
 - A global webhook that receives the events of every instance, and a live event monitor (Server-Sent Events) that works even without a webhook
@@ -257,6 +262,13 @@ OpenAPI 3.1 file at `/docs/openapi.json`.
 | `POST` | `/instances/{id}/messages/media` | Send image, video, document, audio or sticker |
 | `POST` | `/instances/{id}/media/download` | Download a received file |
 | `POST` | `/instances/{id}/messages/reaction` | React to a message |
+| `GET` `PUT` `DELETE` | `/instances/{id}/cloud` | Cloud API mode: read, set or remove the number's settings |
+| `POST` | `/instances/{id}/messages/template` | Send an approved template (Cloud API) |
+| `POST` | `/instances/{id}/messages/buttons` | Send reply buttons (Cloud API) |
+| `POST` | `/instances/{id}/messages/list` | Send a list (Cloud API) |
+| `GET` `POST` | `/instances/{id}/templates` | List or submit templates (Cloud API) |
+| `PUT` `DELETE` | `/instances/{id}/templates/{template}` | Edit or delete a template (Cloud API) |
+| `GET` `POST` | `/cloud/{id}/webhook` | Where Meta's webhooks arrive (no key; signed with the app secret) |
 | `POST` | `/instances/{id}/messages/edit` | Edit the text of a message you sent |
 | `POST` | `/instances/{id}/messages/delete` | Delete a message for everyone |
 | `GET` | `/instances/{id}/groups` | List groups |
@@ -621,7 +633,8 @@ HTTP). Add it to an MCP client with an API key:
 
 Tools: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete_message`,
 `check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `list_labels`,
-`get_chat_labels`, `label_chat`, `get_instance` and,
+`get_chat_labels`, `label_chat`, `send_template`, `send_buttons`, `send_list`, `list_templates`,
+`get_instance` and,
 with the admin key, `list_instances` (every other tool then takes an `instance` argument). Each
 tool runs the same REST route, so the same validation and sending limits apply. Prefer an
 instance key, or better a limited key: the agent then reaches only that number, and with a limited
@@ -673,7 +686,7 @@ version, install with `--version X.Y.Z` (or set `FZ_VERSION` in `.env`).
 - [x] **v0.7** — Documentation page at `/docs/` with the OpenAPI 3.1 reference, global webhook, live event monitor, MCP server, waiting for the database at start
 - [x] **v0.8** — Limited keys (read or send, optionally some chats), `GET /instances/{id}/webhook`, partial settings updates, `PUBLIC_URL` in use
 - [x] **v0.9** — WhatsApp Business labels (list, create, edit, delete, label chats and messages, events)
-- [ ] **v0.10** — Cloud API (official) mode behind the same endpoints
+- [x] **v0.10** — Cloud API (official) mode behind the same endpoints, with templates, reply buttons and lists
 - [ ] **v1.0** — Production hardening
 
 Ideas and priorities are discussed in [Issues](https://github.com/firezaprepo/firezap-api/issues).
