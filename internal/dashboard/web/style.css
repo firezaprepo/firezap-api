@@ -176,3 +176,5 @@ a.button-link:hover { border-color: var(--brand); }
 button.icon.spinning { animation: fz-spin .6s linear infinite; }
 @keyframes fz-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { button.icon.spinning { animation: none; opacity: .5; } }
+.tpl-text { white-space: pre-wrap; margin-top: 4px; }
+.tpl-preview { white-space: pre-wrap; background: var(--idle-bg); border-radius: 8px; padding: 8px 10px; font-size: .9rem; margin: 0 0 8px; }

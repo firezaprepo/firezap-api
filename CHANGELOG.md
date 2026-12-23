@@ -5,6 +5,13 @@ while the version is 0.x, a minor version may change the API. Each version is a 
 (`vX.Y.Z`), a [GitHub release](https://github.com/firezaprepo/firezap-api/releases) and a Docker
 image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
+## [Unreleased]
+
+### Added
+- Dashboard: a Templates section on Cloud API instances, to list the account's templates (with a
+  status filter), submit a new one (header, text with variables and their examples, footer, quick
+  reply buttons), send an approved one, asking for the values it needs, and delete one.
+
 ## [0.10.0] - 2026-12-23
 
 ### Added

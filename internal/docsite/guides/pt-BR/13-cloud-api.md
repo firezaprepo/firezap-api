@@ -185,6 +185,9 @@ começar `PENDING`. A decisão da Meta chega como evento `template.status`, desd
 campo `message_template_status_update`, ao lado de `messages`. Listar pede acesso `read`; criar,
 editar e apagar pedem a chave da instância ou a de administrador.
 
+O painel faz o mesmo na página da instância, em **Templates**: listar e filtrar, enviar um template
+novo para análise, enviar um aprovado (ele pede os valores das variáveis) e apagar.
+
 ## Recebendo
 
 As mensagens chegam como `message.received` e as atualizações de entrega como `message.status`,

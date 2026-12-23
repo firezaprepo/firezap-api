@@ -183,6 +183,9 @@ curl -X POST https://api.example.com/instances/store/templates \
 to the `message_template_status_update` field, next to `messages`. Listing needs `read` access;
 creating, editing and deleting need the instance key or the admin key.
 
+The dashboard does the same on the instance page, in **Templates**: list and filter, submit a new
+template, send an approved one (it asks for the values of the variables) and delete.
+
 ## Receiving
 
 Messages arrive as `message.received` and delivery updates as `message.status`, as in Web mode.

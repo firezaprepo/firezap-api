@@ -455,6 +455,10 @@ function renderDetail(id) {
         t("cloudQuality"), c.qualityRating || t("none"),
         t("cloudLastError"), c.lastError ? el("span", { class: "text-bad" }, c.lastError) : t("none")),
         el("div", { class: "actions" }, el("button", { onclick: () => cloudDialog(i) }, t("cloudSetup")))) : null,
+      cloud ? section(t("templates"),
+        el("p", { class: "muted small" }, c.wabaId ? t("templatesHelp") : t("templatesNoWaba")),
+        el("div", { class: "actions" }, c.wabaId ? el("button", { onclick: () => templatesDialog(i) }, t("seeTemplates")) :
+          el("button", { onclick: () => cloudDialog(i) }, t("cloudSetup")))) : null,
       cloud ? null : section(t("labels"),
         el("p", { class: "muted small" }, t("labelsHelp")),
         el("div", { class: "actions" }, el("button", { onclick: () => labelsDialog(i) }, t("seeLabels")))),
@@ -854,6 +858,160 @@ function newLabelDialog(i) {
     await api("POST", inst(i.id) + "/labels", { name: name.value.trim(), color: Number(color.value) });
     toast(t("labelCreated"));
     labelsDialog(i);
+  }));
+}
+
+// Message templates of the WhatsApp Business Account (Cloud API mode).
+const TPL_STATUSES = ["APPROVED", "PENDING", "REJECTED", "PAUSED", "DISABLED"];
+const TPL_LANGS = ["pt_BR", "en_US", "es", "es_MX", "es_AR", "pt_PT", "en_GB", "fr", "it", "de"];
+
+function tplStatusText(s) { return window.I18N.en["tplStatus_" + s] ? t("tplStatus_" + s) : (s || "—"); }
+function tplCategoryText(c) { return window.I18N.en["tplCategory_" + c] ? t("tplCategory_" + c) : (c || "—"); }
+function tplBadge(s) {
+  return s === "APPROVED" ? "connected" : s === "PENDING" || s === "IN_APPEAL" ? "connecting" :
+    s === "REJECTED" || s === "DISABLED" ? "logged_out" : "disconnected";
+}
+function tplComponent(tp, type) {
+  return (Array.isArray(tp.components) ? tp.components : []).find((c) => String(c.type || "").toUpperCase() === type);
+}
+// The variables of a text in the order Meta expects them: {{1}}, {{2}}… by number, named ones as they appear.
+function tplVars(text) {
+  const seen = [];
+  for (const m of String(text || "").matchAll(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g)) if (!seen.includes(m[1])) seen.push(m[1]);
+  return seen.every((v) => /^\d+$/.test(v)) ? seen.sort((a, b) => Number(a) - Number(b)) : seen;
+}
+function tplParam(name, value) {
+  return /^\d+$/.test(name) ? { type: "text", text: value } : { type: "text", parameter_name: name, text: value };
+}
+
+let templatesCall = 0; // only the latest list request may draw the dialog
+
+async function templatesDialog(i, status = "", after = "", shown = []) {
+  const call = ++templatesCall;
+  const q = new URLSearchParams({ limit: "50" });
+  if (status) q.set("status", status);
+  if (after) q.set("after", after);
+  let data;
+  try { data = await api("GET", inst(i.id) + "/templates?" + q); } catch (e) { if (call === templatesCall) toast(e.message); return; }
+  if (call !== templatesCall) return;
+  const list = shown.concat((data && data.templates) || []);
+  const filter = el("select", { "aria-label": t("tplStatus"), onchange: () => templatesDialog(i, filter.value) },
+    el("option", { value: "" }, t("tplAll")),
+    ...TPL_STATUSES.map((s) => el("option", { value: s, selected: s === status }, tplStatusText(s))));
+  const remove = async (tp) => {
+    if (!window.confirm(t("tplConfirmDelete", { name: tp.name, language: tp.language }))) return;
+    try {
+      await api("DELETE", inst(i.id) + "/templates/" + encodeURIComponent(tp.name) + "?id=" + encodeURIComponent(tp.id));
+      toast(t("tplDeleted"));
+      templatesDialog(i, status);
+    } catch (e) { toast(e.message); }
+  };
+  openDialog(t("templatesTitle", { id: i.id }), filter,
+    list.length ? el("ul", { class: "failures" }, ...list.map((tp) => {
+      const body = tplComponent(tp, "BODY");
+      const text = body && body.text ? String(body.text) : "";
+      return el("li", {},
+        el("div", { class: "row tight" },
+          el("strong", { class: "grow mono" }, tp.name),
+          el("span", { class: "badge " + tplBadge(tp.status) }, tplStatusText(tp.status))),
+        el("div", { class: "row tight" },
+          el("span", { class: "grow muted small" }, (tp.language || "") + " · " + tplCategoryText(tp.category)),
+          tp.status === "APPROVED" && i.status === "connected" ? el("button", { class: "small-btn", onclick: () => templateTestDialog(i, tp) }, t("tplTest")) : null,
+          el("button", { class: "small-btn danger", onclick: () => remove(tp) }, t("remove"))),
+        text ? el("div", { class: "muted small tpl-text" }, text.length > 160 ? text.slice(0, 160) + "…" : text) : null,
+        tp.rejectedReason ? el("div", { class: "small text-bad" }, t("tplRejected", { reason: tp.rejectedReason })) : null);
+    })) : el("p", {}, t("noTemplates")),
+    el("div", { class: "row" },
+      el("button", { class: "primary", onclick: () => newTemplateDialog(i) }, t("newTemplate")),
+      data.next ? el("button", { onclick: () => templatesDialog(i, status, data.next, list) }, t("tplMore")) : null,
+      el("button", { onclick: closeDialog }, t("done"))));
+}
+
+function newTemplateDialog(i) {
+  const name = el("input", { id: "f-tpl-name", required: true, maxlength: "512", pattern: "[a-z0-9_]+", autocomplete: "off", spellcheck: "false" });
+  name.addEventListener("input", () => {
+    const v = name.value.toLowerCase().replace(/[\s-]+/g, "_");
+    if (v !== name.value) name.value = v;
+  });
+  const mine = lang === "pt-BR" ? "pt_BR" : "en_US";
+  const language = el("select", { id: "f-tpl-lang" }, ...TPL_LANGS.map((l) => el("option", { value: l, selected: l === mine }, l)));
+  const category = el("select", { id: "f-tpl-cat" }, ...["UTILITY", "MARKETING"].map((c) => el("option", { value: c }, tplCategoryText(c))));
+  const header = el("input", { id: "f-tpl-header", maxlength: "60", autocomplete: "off" });
+  const body = el("textarea", { id: "f-tpl-body", required: true, maxlength: "1024" });
+  const examples = el("textarea", { id: "f-tpl-examples" });
+  const examplesField = field("f-tpl-examples", t("tplExamples"), examples, t("tplExamplesHelp"));
+  const showExamples = () => { examplesField.hidden = tplVars(body.value).length === 0; };
+  body.addEventListener("input", showExamples);
+  showExamples();
+  const footer = el("input", { id: "f-tpl-footer", maxlength: "60", autocomplete: "off" });
+  const buttons = el("textarea", { id: "f-tpl-buttons" });
+  openDialog(t("newTemplate"), form([
+    field("f-tpl-name", t("tplName"), name, t("tplNameHelp")),
+    field("f-tpl-lang", t("tplLanguage"), language),
+    field("f-tpl-cat", t("tplCategory"), category, t("tplCategoryHelp")),
+    field("f-tpl-header", t("tplHeader"), header, t("tplHeaderHelp")),
+    field("f-tpl-body", t("tplBody"), body, t("tplBodyHelp")),
+    examplesField,
+    field("f-tpl-footer", t("tplFooter"), footer),
+    field("f-tpl-buttons", t("tplButtons"), buttons, t("tplButtonsHelp")),
+  ], t("tplSubmit"), async () => {
+    const vars = tplVars(body.value);
+    if (vars.some((v) => !/^\d+$/.test(v))) throw new Error(t("tplNumbered"));
+    const ex = examples.value.split("\n").map((s) => s.trim()).filter(Boolean);
+    if (ex.length < vars.length) throw new Error(t("tplNeedExamples", { n: vars.length }));
+    const components = [];
+    if (header.value.trim()) components.push({ type: "HEADER", format: "TEXT", text: header.value.trim() });
+    const main = { type: "BODY", text: body.value.trim() };
+    if (vars.length) main.example = { body_text: [ex.slice(0, vars.length)] };
+    components.push(main);
+    if (footer.value.trim()) components.push({ type: "FOOTER", text: footer.value.trim() });
+    const quick = buttons.value.split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 10);
+    if (quick.length) components.push({ type: "BUTTONS", buttons: quick.map((text) => ({ type: "QUICK_REPLY", text: text.slice(0, 25) })) });
+    await api("POST", inst(i.id) + "/templates", { name: name.value.trim(), language: language.value, category: category.value, components });
+    toast(t("tplSubmitted"));
+    templatesDialog(i);
+  }));
+}
+
+// Sends an approved template, asking for the values its variables, header media and link buttons need.
+function templateTestDialog(i, tp) {
+  const header = tplComponent(tp, "HEADER"), body = tplComponent(tp, "BODY"), buttons = tplComponent(tp, "BUTTONS");
+  const to = el("input", { id: "f-tpl-to", inputmode: "tel", required: true, autocomplete: "off" });
+  const fields = [];
+  if (body && body.text) fields.push(el("p", { class: "tpl-preview" }, String(body.text)));
+  fields.push(field("f-tpl-to", t("testTo"), to));
+  const ask = (prefix, text) => tplVars(text).map((name, n) => {
+    const input = el("input", { id: "f-tpl-" + prefix + n, required: true, autocomplete: "off" });
+    fields.push(field("f-tpl-" + prefix + n, t("tplVar", { v: "{{" + name + "}}" }), input));
+    return { name, input };
+  });
+  const format = header ? String(header.format || "TEXT").toUpperCase() : "";
+  let media = null, headerVars = [];
+  if (["IMAGE", "VIDEO", "DOCUMENT"].includes(format)) {
+    media = el("input", { id: "f-tpl-media", type: "url", required: true, placeholder: "https://", autocomplete: "off" });
+    fields.push(field("f-tpl-media", t("tplHeaderMedia"), media));
+  } else if (header) headerVars = ask("h", header.text);
+  const bodyVars = body ? ask("b", body.text) : [];
+  const links = [];
+  ((buttons && buttons.buttons) || []).forEach((b, n) => {
+    if (String(b.type || "").toUpperCase() !== "URL" || !/\{\{/.test(b.url || "")) return;
+    const input = el("input", { id: "f-tpl-u" + n, required: true, autocomplete: "off" });
+    fields.push(field("f-tpl-u" + n, t("tplButtonVar", { n: n + 1 }), input));
+    links.push({ index: String(n), input });
+  });
+  openDialog(t("tplTestTitle", { name: tp.name }), form(fields, t("send"), async () => {
+    const components = [];
+    if (media) {
+      const kind = format.toLowerCase();
+      components.push({ type: "header", parameters: [{ type: kind, [kind]: { link: media.value.trim() } }] });
+    }
+    if (headerVars.length) components.push({ type: "header", parameters: headerVars.map((v) => tplParam(v.name, v.input.value)) });
+    if (bodyVars.length) components.push({ type: "body", parameters: bodyVars.map((v) => tplParam(v.name, v.input.value)) });
+    for (const l of links) components.push({ type: "button", sub_type: "url", index: l.index, parameters: [{ type: "text", text: l.input.value }] });
+    const res = await api("POST", inst(i.id) + "/messages/template",
+      { to: to.value, name: tp.name, language: tp.language, components: components.length ? components : undefined });
+    toast(t("tplSent", { to: shownPhone(res.to) }));
+    templatesDialog(i);
   }));
 }
 
