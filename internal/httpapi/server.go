@@ -120,6 +120,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /instances/{id}/contacts/{jid}/photo", s.inst(s.contactPhoto))
 	mux.HandleFunc("POST /instances/{id}/chats/presence", s.inst(s.chatPresence))
 	mux.HandleFunc("POST /instances/{id}/chats/read", s.inst(s.chatRead))
+	mux.HandleFunc("GET /instances/{id}/chats/{jid}", s.inst(s.getChat))
+	mux.HandleFunc("PATCH /instances/{id}/chats/{jid}", s.inst(s.updateChat))
+	mux.HandleFunc("DELETE /instances/{id}/chats/{jid}", s.inst(s.deleteChat))
+	mux.HandleFunc("GET /instances/{id}/blocklist", s.inst(s.listBlocked))
+	mux.HandleFunc("PUT /instances/{id}/blocklist/{jid}", s.inst(s.setBlocked(true)))
+	mux.HandleFunc("DELETE /instances/{id}/blocklist/{jid}", s.inst(s.setBlocked(false)))
+	mux.HandleFunc("GET /instances/{id}/privacy", s.inst(s.getPrivacy))
+	mux.HandleFunc("PUT /instances/{id}/privacy", s.inst(s.putPrivacy))
 	mux.HandleFunc("POST /instances/{id}/calls/reject", s.inst(s.rejectCall))
 	mux.HandleFunc("GET /instances/{id}/keys", s.inst(s.listKeys))
 	mux.HandleFunc("POST /instances/{id}/keys", s.inst(s.createKey))
@@ -607,7 +615,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		errors.Is(err, instance.ErrInvalidInteractive), errors.Is(err, instance.ErrInvalidOptOut),
 		errors.Is(err, instance.ErrInvalidLocation), errors.Is(err, instance.ErrInvalidPoll),
 		errors.Is(err, instance.ErrInvalidStatus), errors.Is(err, instance.ErrInvalidProfile),
-		errors.Is(err, instance.ErrInvalidSendQuery):
+		errors.Is(err, instance.ErrInvalidSendQuery), errors.Is(err, instance.ErrInvalidChatChange),
+		errors.Is(err, instance.ErrInvalidPrivacy):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, instance.ErrNotOptedOut):
 		writeError(w, http.StatusNotFound, err.Error())

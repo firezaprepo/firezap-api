@@ -95,6 +95,11 @@ Planned for the first releases:
 - Read and change the number's name, about text and photo (and the business details in Cloud API mode)
 - Post text, image and video statuses (24-hour stories) and delete them
 
+**Chats, blocking and privacy**
+- Archive, pin, mute (forever or for some hours), mark as unread and delete chats, with events when it is done on the phone
+- Block and unblock people, and list who is blocked
+- Read and change the privacy settings (last seen, online, photo, about, read receipts, groups, calls)
+
 **Contacts and calls**
 - Profile photos of contacts, groups and channels
 - Incoming call events, reject calls by request or automatically, with an optional message
@@ -266,6 +271,10 @@ OpenAPI 3.1 file at `/docs/openapi.json`.
 | `PUT` `DELETE` | `/instances/{id}/profile/photo` | Change or remove the profile photo |
 | `POST` | `/instances/{id}/chats/presence` | Show "typing…" or "recording audio…" in a chat |
 | `POST` | `/instances/{id}/chats/read` | Mark a chat (or some messages) as read |
+| `GET` `PATCH` `DELETE` | `/instances/{id}/chats/{jid}` | Read, change (archive, pin, mute, unread) or delete a chat |
+| `GET` | `/instances/{id}/blocklist` | People this number blocked |
+| `PUT` `DELETE` | `/instances/{id}/blocklist/{jid}` | Block or unblock a person |
+| `GET` `PUT` | `/instances/{id}/privacy` | Read or change the privacy settings |
 | `POST` | `/instances/{id}/calls/reject` | Reject an incoming call |
 | `GET` `PUT` | `/instances/{id}/settings` | Per-instance options (automatic call rejection, stop words) |
 | `GET` `POST` | `/instances/{id}/optouts` | Opt-out list: read it or add a contact |
@@ -617,7 +626,7 @@ the installer). Sign in with the admin key. It lets you:
   default (`5511****21`), with a button to show it.
 - **One instance** — connect by QR code or pairing code, send a test, unlink; the number,
   profile name and account; generate a new API key; webhook URL, secret and failed events
-  (send them again or discard them); automatic rejection of calls; the number's profile (name, about, photo) and statuses; stop words and the opt-out list; the send log; sending activity, including
+  (send them again or discard them); automatic rejection of calls; the number's profile (name, about, photo), statuses, privacy settings and blocked people; stop words and the opt-out list; the send log; sending activity, including
   today's count against the daily limits and a pause after failures.
 - **Administration** — the server address and the admin key (masked, with copy), the API
   version and what changed. No billing: the API is free.
@@ -650,6 +659,7 @@ HTTP). Add it to an MCP client with an API key:
 Tools: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete_message`,
 `check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `list_labels`,
 `get_chat_labels`, `label_chat`, `send_template`, `send_buttons`, `send_list`, `list_templates`, `send_location`, `send_poll`, `get_profile`,
+`get_chat`, `update_chat`, `list_blocked`, `get_privacy`,
 `get_instance` and,
 with the admin key, `list_instances` (every other tool then takes an `instance` argument). Each
 tool runs the same REST route, so the same validation and sending limits apply. Prefer an

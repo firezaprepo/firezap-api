@@ -764,6 +764,12 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		m.handleCall(rt, evt)
 	case *events.LabelEdit, *events.LabelAssociationChat, *events.LabelAssociationMessage, *events.AppStateSyncComplete:
 		m.handleLabel(rt, cli, evt)
+	case *events.Archive, *events.Pin, *events.Mute, *events.MarkChatAsRead, *events.DeleteChat, *events.ClearChat:
+		m.handleChatSetting(rt, cli, evt)
+	case *events.Blocklist:
+		m.handleBlocklist(rt, cli, e)
+	case *events.PrivacySettings:
+		m.handlePrivacy(rt, cli, e)
 	case *events.PairSuccess:
 		m.forgetLabels(rt.rec.ID) // a new number: the labels of the previous one do not apply
 		if err := m.store.SetDevice(context.Background(), rt.rec.ID, e.ID.String()); err != nil {

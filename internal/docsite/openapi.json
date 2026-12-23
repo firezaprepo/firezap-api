@@ -50,6 +50,10 @@
       "description": "The profile of the instance's own number (name, about, photo, business details) and statuses (24-hour stories)."
     },
     {
+      "name": "Chats, blocking & privacy",
+      "description": "Organize chats on the number's own devices (archive, pin, mute, mark as unread, delete), block people, and read or change the number's privacy settings. Web mode only."
+    },
+    {
       "name": "Labels (WhatsApp Business)",
       "description": "WhatsApp Business labels: list, create, rename, recolor and delete them, and put them on chats and messages. The API keeps a copy that follows every change made on the phone; label changes need the copy to be complete (see the Labels guide)."
     },
@@ -2254,7 +2258,7 @@
           "Contacts & chats"
         ],
         "summary": "Mark as read",
-        "description": "Sends read receipts (blue ticks): for every message received in the chat since it was last read, or for the given `messageIds`. Not a message: does not count in the sending limits. Returns how many messages were marked (0 when there was nothing to mark).\n\n**Cloud API mode:** one read receipt is sent, for the newest message: WhatsApp marks every earlier message of the chat with it.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "description": "Sends read receipts (blue ticks): for every message received in the chat since it was last read, or for the given `messageIds`. Not a message: does not count in the sending limits. Returns how many messages were marked (0 when there was nothing to mark).\n\n**Cloud API mode:** one read receipt is sent, for the newest message: WhatsApp marks every earlier message of the chat with it.\n\nTo mark a whole chat as read or unread on the number's own devices, without receipts, use `PATCH /instances/{id}/chats/{jid}` with `unread`.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -6696,6 +6700,736 @@
           }
         }
       }
+    },
+    "/instances/{id}/chats/{jid}": {
+      "get": {
+        "operationId": "getChat",
+        "tags": [
+          "Chats, blocking & privacy"
+        ],
+        "summary": "Read how a chat is organized",
+        "description": "Whether a chat is archived, pinned or muted on the number's devices, from the copy of the account's app state the API keeps in sync (it answers while the number reconnects). A chat that was never organized answers all `false`.\n\n**Auth:** admin key, the key of this instance, or a limited key with `read` access.",
+        "x-auth": "instance",
+        "x-scope": "read",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "jid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Phone number with country code, group JID or LID.",
+            "example": "5511900000002"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chat's state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatState"
+                },
+                "example": {
+                  "chat": "100000000000002@lid",
+                  "chatPn": "5511900000002@s.whatsapp.net",
+                  "archived": false,
+                  "pinned": true,
+                  "muted": true,
+                  "mutedUntil": "2026-12-24T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "409": {
+            "description": "Not connected, or an instance in Cloud API mode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this is not available for an instance in Cloud API mode"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateChat",
+        "tags": [
+          "Chats, blocking & privacy"
+        ],
+        "summary": "Archive, pin, mute or mark as unread",
+        "description": "Changes how a chat is organized on the number's devices, as the phone does; the other person sees nothing. Several fields may go in one request. Not a message: does not count in the daily limits. Each change also arrives as a `chat.update` event.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "x-auth": "instance",
+        "x-scope": "send",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "jid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Phone number with country code, group JID or LID.",
+            "example": "5511900000002"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatChange"
+              },
+              "examples": {
+                "pinAndMute": {
+                  "value": {
+                    "pinned": true,
+                    "muted": true,
+                    "muteHours": 8
+                  }
+                },
+                "archive": {
+                  "value": {
+                    "archived": true
+                  }
+                },
+                "unread": {
+                  "value": {
+                    "unread": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The chat's state after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatState"
+                },
+                "example": {
+                  "chat": "100000000000002@lid",
+                  "chatPn": "5511900000002@s.whatsapp.net",
+                  "archived": false,
+                  "pinned": true,
+                  "muted": true,
+                  "mutedUntil": "2026-12-24T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "409": {
+            "description": "Not connected, or an instance in Cloud API mode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this is not available for an instance in Cloud API mode"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteChat",
+        "tags": [
+          "Chats, blocking & privacy"
+        ],
+        "summary": "Delete a chat",
+        "description": "Deletes a chat and its messages from the number's devices (the phone included); the other person keeps theirs. With `?media=1` the files received in it are deleted from the phone too. A new message brings the chat back.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "jid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Phone number with country code, group JID or LID.",
+            "example": "5511900000002"
+          },
+          {
+            "name": "media",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1",
+                "true"
+              ]
+            },
+            "description": "Also delete the files received in the chat."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "chat": {
+                      "type": "string"
+                    },
+                    "chatPn": {
+                      "type": "string"
+                    },
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "chat": "100000000000002@lid",
+                  "chatPn": "5511900000002@s.whatsapp.net",
+                  "deleted": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "409": {
+            "description": "Not connected, or an instance in Cloud API mode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this is not available for an instance in Cloud API mode"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/blocklist": {
+      "get": {
+        "operationId": "listBlocked",
+        "tags": [
+          "Chats, blocking & privacy"
+        ],
+        "summary": "List blocked people",
+        "description": "The people this number blocked, read from WhatsApp. A key limited to some chats sees only those.\n\n**Auth:** admin key, the key of this instance, or a limited key with `read` access.",
+        "x-auth": "instance",
+        "x-scope": "read",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The blocked people.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "blocked": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BlockedContact"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "blocked": [
+                    {
+                      "chat": "100000000000002@lid",
+                      "chatPn": "5511900000002@s.whatsapp.net"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "409": {
+            "description": "Not connected, or an instance in Cloud API mode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this is not available for an instance in Cloud API mode"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/blocklist/{jid}": {
+      "put": {
+        "operationId": "blockContact",
+        "tags": [
+          "Chats, blocking & privacy"
+        ],
+        "summary": "Block a person",
+        "description": "Blocks a person: their messages and calls stop arriving, and they stop seeing the number's last seen, online, photo, about and statuses. Brazilian mobiles are found with and without the ninth digit. People only: groups answer `400`.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "jid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Phone number with country code, or a LID (people only, not groups).",
+            "example": "5511900000002"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "chat": {
+                      "type": "string"
+                    },
+                    "chatPn": {
+                      "type": "string"
+                    },
+                    "blocked": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "chat": "100000000000002@lid",
+                  "chatPn": "5511900000002@s.whatsapp.net",
+                  "blocked": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "409": {
+            "description": "Not connected, or an instance in Cloud API mode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this is not available for an instance in Cloud API mode"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unblockContact",
+        "tags": [
+          "Chats, blocking & privacy"
+        ],
+        "summary": "Unblock a person",
+        "description": "Unblocks a person.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "jid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Phone number with country code, or a LID (people only, not groups).",
+            "example": "5511900000002"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "chat": {
+                      "type": "string"
+                    },
+                    "chatPn": {
+                      "type": "string"
+                    },
+                    "blocked": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "chat": "100000000000002@lid",
+                  "chatPn": "5511900000002@s.whatsapp.net",
+                  "blocked": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "409": {
+            "description": "Not connected, or an instance in Cloud API mode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this is not available for an instance in Cloud API mode"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/privacy": {
+      "get": {
+        "operationId": "getPrivacy",
+        "tags": [
+          "Chats, blocking & privacy"
+        ],
+        "summary": "Read the privacy settings",
+        "description": "The number's privacy settings, read from WhatsApp.\n\n**Auth:** admin key, the key of this instance, or a limited key with `read` access.",
+        "x-auth": "instance",
+        "x-scope": "read",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Privacy"
+                },
+                "example": {
+                  "lastSeen": "contacts",
+                  "online": "match_last_seen",
+                  "profilePhoto": "all",
+                  "about": "all",
+                  "readReceipts": "all",
+                  "groupAdd": "contacts",
+                  "callAdd": "all"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "409": {
+            "description": "Not connected, or an instance in Cloud API mode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this is not available for an instance in Cloud API mode"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updatePrivacy",
+        "tags": [
+          "Chats, blocking & privacy"
+        ],
+        "summary": "Change the privacy settings",
+        "description": "Changes only the settings sent and answers all of them as they are now. Every value is checked before anything is sent. The exceptions of `contact_blacklist` (\"my contacts except…\") are chosen on the phone.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyUpdate"
+              },
+              "example": {
+                "lastSeen": "contacts",
+                "groupAdd": "contacts"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Privacy"
+                },
+                "example": {
+                  "lastSeen": "contacts",
+                  "online": "match_last_seen",
+                  "profilePhoto": "all",
+                  "about": "all",
+                  "readReceipts": "all",
+                  "groupAdd": "contacts",
+                  "callAdd": "all"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "409": {
+            "description": "Not connected, or an instance in Cloud API mode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this is not available for an instance in Cloud API mode"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -7342,6 +8076,172 @@
                     "Wednesday"
                   ],
                   "timestamp": "2026-12-23T15:10:00Z"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "chat.update": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "chat.update",
+        "operationId": "event_chat_update",
+        "description": "A chat was archived, pinned, muted, marked as read or unread, cleared or deleted, on the phone, on another device or through the API. The changes WhatsApp replays when a number is linked are not sent. `data` is `ChatUpdateData`.",
+        "x-data-schema": "ChatUpdateData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "chat.update"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/ChatUpdateData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "5c2e9a1f7b3d4e6a8c0f9012",
+                "event": "chat.update",
+                "instance": "my-number",
+                "timestamp": "2026-12-23T15:10:00Z",
+                "data": {
+                  "chat": "100000000000002@lid",
+                  "chatPn": "5511900000002@s.whatsapp.net",
+                  "pinned": true,
+                  "timestamp": "2026-12-23T15:10:00Z"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "blocklist.update": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "blocklist.update",
+        "operationId": "event_blocklist_update",
+        "description": "Someone was blocked or unblocked on the phone or another device. `data` is `BlocklistUpdateData`.",
+        "x-data-schema": "BlocklistUpdateData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "blocklist.update"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/BlocklistUpdateData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "5c2e9a1f7b3d4e6a8c0f9012",
+                "event": "blocklist.update",
+                "instance": "my-number",
+                "timestamp": "2026-12-23T15:10:00Z",
+                "data": {
+                  "chat": "100000000000002@lid",
+                  "chatPn": "5511900000002@s.whatsapp.net",
+                  "blocked": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "privacy.update": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "privacy.update",
+        "operationId": "event_privacy_update",
+        "description": "Privacy settings were changed on the phone or another device (a change through the API answers with the settings instead). `data` is `PrivacyUpdateData`.",
+        "x-data-schema": "PrivacyUpdateData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "privacy.update"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/PrivacyUpdateData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "5c2e9a1f7b3d4e6a8c0f9012",
+                "event": "privacy.update",
+                "instance": "my-number",
+                "timestamp": "2026-12-23T15:10:00Z",
+                "data": {
+                  "changed": [
+                    "lastSeen"
+                  ],
+                  "settings": {
+                    "lastSeen": "contacts",
+                    "online": "match_last_seen",
+                    "profilePhoto": "all",
+                    "about": "all",
+                    "readReceipts": "all",
+                    "groupAdd": "contacts",
+                    "callAdd": "all"
+                  }
                 }
               }
             }
@@ -8923,7 +9823,10 @@
           "label.message",
           "template.status",
           "optout.update",
-          "poll.vote"
+          "poll.vote",
+          "chat.update",
+          "blocklist.update",
+          "privacy.update"
         ]
       },
       "Event": {
@@ -10758,6 +11661,308 @@
           "timestamp": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ChatState": {
+        "type": "object",
+        "required": [
+          "chat",
+          "archived",
+          "pinned",
+          "muted"
+        ],
+        "properties": {
+          "chat": {
+            "type": "string",
+            "description": "The chat as WhatsApp keeps it (a LID once the account's chats moved to LIDs).",
+            "example": "100000000000002@lid"
+          },
+          "chatPn": {
+            "type": "string",
+            "description": "The phone-number JID, when the chat is a LID and the phone is known.",
+            "example": "5511900000002@s.whatsapp.net"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "mutedUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When a timed mute ends. Absent while muted forever or not muted."
+          }
+        }
+      },
+      "ChatChange": {
+        "type": "object",
+        "description": "Send only what changes; at least one field.",
+        "properties": {
+          "archived": {
+            "type": "boolean",
+            "description": "true archives (and unpins), false unarchives."
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "true pins, false unpins. WhatsApp keeps at most 3 pinned chats."
+          },
+          "muted": {
+            "type": "boolean",
+            "description": "true mutes notifications, false unmutes."
+          },
+          "muteHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8760,
+            "description": "With `muted: true`: unmute after this many hours. Leave it out to mute forever."
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "true marks the chat as unread on the number's devices (the badge), false as read there. No read receipts are sent either way: that is `POST /chats/read`."
+          }
+        }
+      },
+      "BlockedContact": {
+        "type": "object",
+        "required": [
+          "chat"
+        ],
+        "properties": {
+          "chat": {
+            "type": "string",
+            "description": "The person as WhatsApp lists them (usually a LID).",
+            "example": "100000000000002@lid"
+          },
+          "chatPn": {
+            "type": "string",
+            "description": "Their phone-number JID, when known.",
+            "example": "5511900000002@s.whatsapp.net"
+          }
+        }
+      },
+      "Privacy": {
+        "type": "object",
+        "description": "WhatsApp's values: `all` (everyone), `contacts` (my contacts), `contact_blacklist` (my contacts except the people chosen on the phone), `none` (nobody), `match_last_seen` (online: same as last seen), `known` (calls: silence unknown callers). An empty value is one WhatsApp did not report.",
+        "properties": {
+          "lastSeen": {
+            "type": "string",
+            "enum": [
+              "all",
+              "contacts",
+              "contact_blacklist",
+              "none"
+            ],
+            "description": "Who sees the last seen."
+          },
+          "online": {
+            "type": "string",
+            "enum": [
+              "all",
+              "match_last_seen"
+            ],
+            "description": "Who sees when the number is online."
+          },
+          "profilePhoto": {
+            "type": "string",
+            "enum": [
+              "all",
+              "contacts",
+              "contact_blacklist",
+              "none"
+            ],
+            "description": "Who sees the profile photo."
+          },
+          "about": {
+            "type": "string",
+            "enum": [
+              "all",
+              "contacts",
+              "contact_blacklist",
+              "none"
+            ],
+            "description": "Who sees the about text."
+          },
+          "readReceipts": {
+            "type": "string",
+            "enum": [
+              "all",
+              "none"
+            ],
+            "description": "`none` turns read receipts off (the number also stops seeing other people's)."
+          },
+          "groupAdd": {
+            "type": "string",
+            "enum": [
+              "all",
+              "contacts",
+              "contact_blacklist",
+              "none"
+            ],
+            "description": "Who may add the number to groups."
+          },
+          "callAdd": {
+            "type": "string",
+            "enum": [
+              "all",
+              "known"
+            ],
+            "description": "`known` silences calls from unknown numbers."
+          }
+        }
+      },
+      "PrivacyUpdate": {
+        "type": "object",
+        "description": "Only the settings sent change; each is checked before any is sent. Same values as `Privacy`.",
+        "properties": {
+          "lastSeen": {
+            "type": "string",
+            "enum": [
+              "all",
+              "contacts",
+              "contact_blacklist",
+              "none"
+            ]
+          },
+          "online": {
+            "type": "string",
+            "enum": [
+              "all",
+              "match_last_seen"
+            ]
+          },
+          "profilePhoto": {
+            "type": "string",
+            "enum": [
+              "all",
+              "contacts",
+              "contact_blacklist",
+              "none"
+            ]
+          },
+          "about": {
+            "type": "string",
+            "enum": [
+              "all",
+              "contacts",
+              "contact_blacklist",
+              "none"
+            ]
+          },
+          "readReceipts": {
+            "type": "string",
+            "enum": [
+              "all",
+              "none"
+            ]
+          },
+          "groupAdd": {
+            "type": "string",
+            "enum": [
+              "all",
+              "contacts",
+              "contact_blacklist",
+              "none"
+            ]
+          },
+          "callAdd": {
+            "type": "string",
+            "enum": [
+              "all",
+              "known"
+            ]
+          }
+        }
+      },
+      "ChatUpdateData": {
+        "type": "object",
+        "required": [
+          "chat"
+        ],
+        "description": "A chat was organized, on the phone, on another device or through the API. Carries the field that changed.",
+        "properties": {
+          "chat": {
+            "type": "string",
+            "example": "100000000000002@lid"
+          },
+          "chatPn": {
+            "type": "string",
+            "example": "5511900000002@s.whatsapp.net"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "mutedUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "With `muted: true`, when a timed mute ends."
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "The chat was deleted."
+          },
+          "cleared": {
+            "type": "boolean",
+            "description": "The chat's messages were cleared (the chat stays)."
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BlocklistUpdateData": {
+        "type": "object",
+        "description": "Someone was blocked or unblocked. With `reload: true`, WhatsApp only said the list changed: read `GET /blocklist` again.",
+        "properties": {
+          "chat": {
+            "type": "string",
+            "example": "100000000000002@lid"
+          },
+          "chatPn": {
+            "type": "string",
+            "example": "5511900000002@s.whatsapp.net"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "reload": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PrivacyUpdateData": {
+        "type": "object",
+        "required": [
+          "changed",
+          "settings"
+        ],
+        "description": "Privacy settings changed on the phone or another device.",
+        "properties": {
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "lastSeen"
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Privacy"
           }
         }
       }

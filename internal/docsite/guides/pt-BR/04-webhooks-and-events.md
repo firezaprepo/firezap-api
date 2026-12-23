@@ -51,6 +51,9 @@ Cabeçalhos da requisição: `Content-Type: application/json`, `User-Agent: Fire
 | `label.message` | Uma mensagem ganhou ou perdeu uma etiqueta. |
 | `template.status` | Modo Cloud API: a Meta aprovou, recusou ou pausou um template. |
 | `poll.vote` | Alguém votou numa enquete, mudou o voto ou o retirou. |
+| `chat.update` | Uma conversa foi arquivada, fixada, silenciada, marcada como lida ou não lida, limpa ou apagada. |
+| `blocklist.update` | Alguém foi bloqueado ou desbloqueado no celular ou em outro aparelho. |
+| `privacy.update` | A privacidade mudou no celular ou em outro aparelho. |
 | `optout.update` | Um contato entrou na lista de descadastro (enviou uma palavra de parada, ou foi incluído por requisição) ou saiu dela. |
 
 O esquema completo de cada `data` está em **Eventos de webhook**, no menu. Um resumo:
@@ -174,6 +177,28 @@ Veja [Etiquetas](12-labels.md).
 ```
 
 Um voto novo substitui o anterior da mesma pessoa; `selected: []` quer dizer que o voto foi retirado. Numa enquete que a API não conhece, `selectedHashes` vem no lugar dos nomes. Veja [Localização, enquetes, status e perfil](15-location-polls-status-profile.md).
+
+### chat.update
+
+```json
+{ "chat": "100000000000002@lid", "chatPn": "5511900000002@s.whatsapp.net", "pinned": true, "timestamp": "2026-12-23T15:10:00Z" }
+```
+
+Traz o campo que mudou: `archived`, `pinned`, `muted` (com `mutedUntil` no silêncio com prazo), `unread`, `cleared` ou `deleted`. Mudanças feitas pela API também chegam. Veja [Conversas, bloqueio e privacidade](16-chats-blocking-privacy.md).
+
+### blocklist.update
+
+```json
+{ "chat": "100000000000002@lid", "chatPn": "5511900000002@s.whatsapp.net", "blocked": true }
+```
+
+Com `reload: true` (e sem conversa), o WhatsApp só avisou que a lista mudou: leia `GET /instances/{id}/blocklist` de novo.
+
+### privacy.update
+
+```json
+{ "changed": ["lastSeen"], "settings": { "lastSeen": "contacts", "online": "all", "profilePhoto": "all", "about": "all", "readReceipts": "all", "groupAdd": "all", "callAdd": "all" } }
+```
 
 ## Conferindo a assinatura
 

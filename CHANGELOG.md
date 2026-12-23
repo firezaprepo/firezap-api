@@ -7,6 +7,23 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+### Added
+- Organizing chats: `GET`/`PATCH /instances/{id}/chats/{jid}` reads and changes whether a chat is
+  archived, pinned or muted (forever or for `muteHours`), and marks it as unread or read on the
+  number's devices; `DELETE /instances/{id}/chats/{jid}` deletes it (`?media=1` deletes its files
+  too). Web mode.
+- Blocking: `GET /instances/{id}/blocklist` lists blocked people,
+  `PUT`/`DELETE /instances/{id}/blocklist/{jid}` blocks and unblocks.
+- Privacy: `GET`/`PUT /instances/{id}/privacy` reads and changes who sees the last seen, online,
+  profile photo and about, read receipts, who may add the number to groups, and the silencing of
+  unknown callers.
+- Events `chat.update`, `blocklist.update` and `privacy.update`, for changes made on the phone
+  (and, for chats, through the API too).
+- MCP tools `get_chat`, `update_chat`, `list_blocked` and `get_privacy`.
+- Dashboard: Privacy and Blocked, in the Number section.
+- Limited keys: `read` reads chat states, the blocklist and the privacy settings; `send` also
+  archives, pins, mutes and marks chats as unread.
+
 ## [0.12.0] - 2026-12-23
 
 ### Added

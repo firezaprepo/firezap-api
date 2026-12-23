@@ -44,7 +44,7 @@ global webhook.
 **Global webhook** — One URL, set with the admin key, that receives the events of every instance.
 
 **Event** — Something that happened to a number (`message.received`, `message.status`, `connection.update`,
-`group.update`, `call.update`, `send.paused`, `label.update`, `label.chat`, `label.message`, `template.status`, `optout.update`, `poll.vote`), delivered in a common envelope.
+`group.update`, `call.update`, `send.paused`, `label.update`, `label.chat`, `label.message`, `template.status`, `optout.update`, `poll.vote`, `chat.update`, `blocklist.update`, `privacy.update`), delivered in a common envelope.
 
 **Envelope** — The JSON around every event: `id`, `event`, `instance`, `timestamp`, `data`.
 

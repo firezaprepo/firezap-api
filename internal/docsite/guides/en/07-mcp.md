@@ -87,6 +87,10 @@ Use HTTPS: the key travels in every request.
 | `send_location` | `to`, `latitude`, `longitude`, `name`?, `address`? | `POST /instances/{id}/messages/location` |
 | `send_poll` | `to`, `name`, `options`, `multiple`? | `POST /instances/{id}/messages/poll` |
 | `get_profile` | | `GET /instances/{id}/profile` |
+| `get_chat` | `jid` | `GET /instances/{id}/chats/{jid}` |
+| `update_chat` | `jid`, `archived`?, `pinned`?, `muted`?, `muteHours`?, `unread`? | `PATCH /instances/{id}/chats/{jid}` |
+| `list_blocked` | | `GET /instances/{id}/blocklist` |
+| `get_privacy` | | `GET /instances/{id}/privacy` |
 
 `?` marks optional arguments. With the admin key, add `instance` (the instance id) to every tool
 except `list_instances`. The arguments mean the same as the fields of the REST route: see the API

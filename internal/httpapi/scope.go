@@ -19,8 +19,8 @@ import (
 //
 //   - access "read": read the instance, its groups and contacts, check numbers, download media,
 //     watch events.
-//   - access "send": all of that, plus send, react, edit and delete messages, "typing…" and
-//     mark as read.
+//   - access "send": all of that, plus send, react, edit and delete messages, "typing…", mark
+//     as read, and archive, pin, mute or mark a chat as unread.
 //   - chats (optional): only these chats — phone numbers or group JIDs. Requests about any other
 //     chat are refused, events of other chats are left out of the stream, and the group list
 //     shows only the allowed groups.
@@ -51,6 +51,9 @@ var routeAccess = map[string]string{
 	"GET /instances/{id}/chats/{jid}/labels":       "read",
 	"GET /instances/{id}/templates":                "read",
 	"GET /instances/{id}/profile":                  "read",
+	"GET /instances/{id}/chats/{jid}":              "read",
+	"GET /instances/{id}/blocklist":                "read",
+	"GET /instances/{id}/privacy":                  "read",
 
 	"POST /instances/{id}/messages/text":             "send",
 	"POST /instances/{id}/messages/media":            "send",
@@ -65,6 +68,7 @@ var routeAccess = map[string]string{
 	"POST /instances/{id}/messages/poll":             "send",
 	"POST /instances/{id}/chats/presence":            "send",
 	"POST /instances/{id}/chats/read":                "send",
+	"PATCH /instances/{id}/chats/{jid}":              "send",
 	"POST /instances/{id}/labels/{labelId}/chats":    "send",
 	"POST /instances/{id}/labels/{labelId}/messages": "send",
 }

@@ -440,7 +440,9 @@ function renderDetail(id) {
         t("createdAt"), created),
         i.status === "connected" ? el("div", { class: "actions" },
           el("button", { onclick: () => profileDialog(i) }, t("editProfile")),
-          cloud ? null : el("button", { onclick: () => statusDialog(i) }, t("postStatus"))) : null),
+          cloud ? null : el("button", { onclick: () => statusDialog(i) }, t("postStatus")),
+          cloud ? null : el("button", { onclick: () => privacyDialog(i) }, t("privacy")),
+          cloud ? null : el("button", { onclick: () => blockedDialog(i) }, t("blocked"))) : null),
       section(t("secKey"),
         el("p", { class: "muted small" }, t("keyHelp")),
         el("div", { class: "actions" },
@@ -1416,6 +1418,66 @@ function statusDialog(i) {
       openDialog(t("statusTitle", { id: i.id }), el("p", {}, t("statusPosted")),
         el("div", { class: "row" }, del, el("button", { onclick: closeDialog }, t("done"))));
     }));
+}
+
+// Privacy settings: each select offers the values WhatsApp accepts for that setting.
+const PRIVACY_FIELDS = [
+  ["lastSeen", ["all", "contacts", "contact_blacklist", "none"]],
+  ["online", ["all", "match_last_seen"]],
+  ["profilePhoto", ["all", "contacts", "contact_blacklist", "none"]],
+  ["about", ["all", "contacts", "contact_blacklist", "none"]],
+  ["readReceipts", ["all", "none"]],
+  ["groupAdd", ["all", "contacts", "contact_blacklist", "none"]],
+  ["callAdd", ["all", "known"]],
+];
+
+// Settings whose values read differently from "everyone / my contacts / nobody".
+const PRIVACY_OWN_WORDS = ["online", "readReceipts", "callAdd"];
+
+async function privacyDialog(i) {
+  let p;
+  try { p = await api("GET", inst(i.id) + "/privacy"); } catch (e) { toast(e.message); return; }
+  const selects = PRIVACY_FIELDS.map(([name, values]) => {
+    const s = el("select", { id: "f-pv-" + name },
+      ...values.map((v) => el("option", { value: v, selected: p[name] === v }, t("pvValue_" + (PRIVACY_OWN_WORDS.includes(name) ? name + "_" : "") + v))));
+    return [name, s];
+  });
+  openDialog(t("pvTitle", { id: i.id }),
+    el("p", { class: "muted small" }, t("pvHelp")),
+    form(selects.map(([name, s]) => field("f-pv-" + name, t("pvField_" + name), s)), t("save"), async () => {
+      const body = {};
+      for (const [name, s] of selects) if (s.value !== (p[name] || "")) body[name] = s.value;
+      if (!Object.keys(body).length) throw new Error(t("prNothing"));
+      await api("PUT", inst(i.id) + "/privacy", body);
+      closeDialog();
+      toast(t("saved"));
+    }));
+}
+
+async function blockedDialog(i) {
+  let data;
+  try { data = await api("GET", inst(i.id) + "/blocklist"); } catch (e) { toast(e.message); return; }
+  const list = (data && data.blocked) || [];
+  const shown = (b) => optChatText(b.chatPn || b.chat);
+  const unblock = async (b) => {
+    if (!window.confirm(t("blkConfirmUnblock", { chat: shown(b) }))) return;
+    try { await api("DELETE", inst(i.id) + "/blocklist/" + encodeURIComponent(b.chatPn || b.chat)); toast(t("blkUnblocked")); blockedDialog(i); } catch (e) { toast(e.message); }
+  };
+  const chat = el("input", { id: "f-blk-chat", inputmode: "tel", required: true, autocomplete: "off" });
+  openDialog(t("blkTitle", { id: i.id }),
+    el("p", { class: "muted small" }, t("blkHelp", { n: list.length })),
+    list.length ? el("ul", { class: "failures" }, ...list.map((b) =>
+      el("li", {},
+        el("div", { class: "row tight" },
+          el("strong", { class: "grow" }, shown(b)),
+          el("button", { class: "small-btn danger", onclick: () => unblock(b) }, t("blkUnblockBtn")))))) : el("p", {}, t("blkEmpty")),
+    form([field("f-blk-chat", t("blkAdd"), chat, t("blkAddHelp"))], t("blkAddBtn"), async () => {
+      if (!window.confirm(t("blkConfirmBlock", { chat: formatPhone(chat.value) }))) return;
+      await api("PUT", inst(i.id) + "/blocklist/" + encodeURIComponent(chat.value.trim()));
+      toast(t("blkBlocked"));
+      blockedDialog(i);
+    }),
+    el("div", { class: "row" }, el("button", { onclick: closeDialog }, t("done"))));
 }
 
 function testDialog(i) {

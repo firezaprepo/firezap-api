@@ -545,9 +545,15 @@ func (m *Manager) DeleteLabel(ctx context.Context, id, labelID string) error {
 	return m.labels.RemoveLabel(ctx, id, l.ID)
 }
 
-// labelTarget is the chat as WhatsApp keeps it in the labels: the account as WhatsApp has it
-// (ninth digit), and its LID once the account's chats moved to LIDs.
+// labelTarget is the chat as WhatsApp keeps it in the labels.
 func (m *Manager) labelTarget(ctx context.Context, rt *runtime, cli *whatsmeow.Client, chat string) (types.JID, error) {
+	return m.appStateTarget(ctx, rt, cli, chat, "labels go on private chats and groups")
+}
+
+// appStateTarget is a chat as WhatsApp keeps it in the app state (labels, archive, pin, mute):
+// the account as WhatsApp has it (ninth digit), and its LID once the account's chats moved to
+// LIDs. refused is the error message for a chat that is not private nor a group.
+func (m *Manager) appStateTarget(ctx context.Context, rt *runtime, cli *whatsmeow.Client, chat, refused string) (types.JID, error) {
 	jid, err := ParseRecipient(chat)
 	if err != nil {
 		return jid, err
@@ -555,7 +561,7 @@ func (m *Manager) labelTarget(ctx context.Context, rt *runtime, cli *whatsmeow.C
 	switch jid.Server {
 	case types.DefaultUserServer, types.HiddenUserServer, types.GroupServer:
 	default:
-		return jid, fmt.Errorf("%w: labels go on private chats and groups", ErrInvalidRecipient)
+		return jid, fmt.Errorf("%w: %s", ErrInvalidRecipient, refused)
 	}
 	if jid, err = m.recipient(ctx, rt, cli, jid.ToNonAD()); err != nil {
 		return jid, err

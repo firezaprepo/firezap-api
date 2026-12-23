@@ -170,6 +170,23 @@ var mcpTools = []mcpTool{
 			"labeled": map[string]any{"type": "boolean", "description": "false takes the label off (default true)"},
 		},
 		Required: []string{"labelId", "chat"}},
+	{Name: "get_chat", Description: "How a chat is organized on this number: archived, pinned, muted (and until when).",
+		Method: "GET", Path: "/chats/{jid}",
+		Props: map[string]any{"jid": str("Phone number or group JID")}, Required: []string{"jid"}},
+	{Name: "update_chat", Description: "Archive, pin, mute or mark a chat as unread on this number's devices (the other person sees nothing). Send only what changes.",
+		Method: "PATCH", Path: "/chats/{jid}",
+		Props: map[string]any{
+			"jid":       str("Phone number or group JID"),
+			"archived":  map[string]any{"type": "boolean", "description": "true archives, false unarchives (archiving also unpins)"},
+			"pinned":    map[string]any{"type": "boolean", "description": "true pins, false unpins"},
+			"muted":     map[string]any{"type": "boolean", "description": "true mutes, false unmutes"},
+			"muteHours": map[string]any{"type": "integer", "description": "With muted: true, unmute after this many hours (1-8760); leave out to mute forever"},
+			"unread":    map[string]any{"type": "boolean", "description": "true marks the chat as unread, false as read (no read receipts are sent)"},
+		},
+		Required: []string{"jid"}},
+	{Name: "list_blocked", Description: "People this number blocked.", Method: "GET", Path: "/blocklist"},
+	{Name: "get_privacy", Description: "Privacy settings of this number: who sees last seen, online, profile photo and about, read receipts, who may add it to groups, and whether unknown callers are silenced.",
+		Method: "GET", Path: "/privacy"},
 }
 
 type rpcRequest struct {

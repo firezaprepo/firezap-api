@@ -52,12 +52,12 @@ curl -X POST https://api.example.com/instances/my-number/keys \
 
 | Access | What the key can do |
 |---|---|
-| `read` | Read the instance (`GET /instances/{id}`), its groups and communities, profile photos, invite link info, channels and the number's own profile; check numbers; download media; watch the live events. |
-| `send` | Everything `read` does, plus send text, media, contact cards, locations and polls, react, edit, delete, "typing…" and mark as read. |
+| `read` | Read the instance (`GET /instances/{id}`), its groups and communities, profile photos, invite link info, channels, the number's own profile, how a chat is organized, the blocklist and the privacy settings; check numbers; download media; watch the live events. |
+| `send` | Everything `read` does, plus send text, media, contact cards, locations and polls, react, edit, delete, "typing…", mark as read, and archive, pin, mute or mark a chat as unread. |
 
 Whatever the access, a limited key **never** connects or unlinks the number, changes the webhook
-or the settings, changes groups (create, rename, members, invite links), rejects calls, manages
-keys, or reads or changes the opt-out list and the send log. Those need the instance key or the admin key.
+or the settings, changes groups (create, rename, members, invite links), rejects calls, deletes chats,
+blocks people, changes the privacy settings, manages keys, or reads or changes the opt-out list and the send log. Those need the instance key or the admin key.
 
 **Only some chats.** With `chats` (up to 100 phone numbers or group JIDs), the key only reaches
 those chats:

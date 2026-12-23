@@ -50,6 +50,9 @@ Request headers: `Content-Type: application/json`, `User-Agent: FireZAP-API-Webh
 | `label.message` | A message got or lost a label. |
 | `template.status` | Cloud API mode: Meta approved, rejected or paused a template. |
 | `poll.vote` | Someone voted on a poll, changed their vote or took it back. |
+| `chat.update` | A chat was archived, pinned, muted, marked as read or unread, cleared or deleted. |
+| `blocklist.update` | Someone was blocked or unblocked on the phone or another device. |
+| `privacy.update` | Privacy settings changed on the phone or another device. |
 | `optout.update` | A contact joined the opt-out list (sent a stop word, or was added by request) or left it. |
 
 The full schema of each `data` is under **Webhook events** in the menu. A summary:
@@ -173,6 +176,28 @@ See [Labels](12-labels.md).
 ```
 
 A new vote replaces the voter's earlier one; `selected: []` means the vote was taken back. For a poll the API does not know, `selectedHashes` replaces the names. See [Locations, polls, status and profile](15-location-polls-status-profile.md).
+
+### chat.update
+
+```json
+{ "chat": "100000000000002@lid", "chatPn": "5511900000002@s.whatsapp.net", "pinned": true, "timestamp": "2026-12-23T15:10:00Z" }
+```
+
+Carries the field that changed: `archived`, `pinned`, `muted` (with `mutedUntil` for a timed mute), `unread`, `cleared` or `deleted`. Changes made through the API arrive too. See [Chats, blocking and privacy](16-chats-blocking-privacy.md).
+
+### blocklist.update
+
+```json
+{ "chat": "100000000000002@lid", "chatPn": "5511900000002@s.whatsapp.net", "blocked": true }
+```
+
+With `reload: true` (and no chat), WhatsApp only said the list changed: read `GET /instances/{id}/blocklist` again.
+
+### privacy.update
+
+```json
+{ "changed": ["lastSeen"], "settings": { "lastSeen": "contacts", "online": "all", "profilePhoto": "all", "about": "all", "readReceipts": "all", "groupAdd": "all", "callAdd": "all" } }
+```
 
 ## Verifying the signature
 

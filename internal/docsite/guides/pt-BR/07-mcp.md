@@ -87,6 +87,10 @@ Use HTTPS: a chave vai em toda requisição.
 | `send_location` | `to`, `latitude`, `longitude`, `name`?, `address`? | `POST /instances/{id}/messages/location` |
 | `send_poll` | `to`, `name`, `options`, `multiple`? | `POST /instances/{id}/messages/poll` |
 | `get_profile` | | `GET /instances/{id}/profile` |
+| `get_chat` | `jid` | `GET /instances/{id}/chats/{jid}` |
+| `update_chat` | `jid`, `archived`?, `pinned`?, `muted`?, `muteHours`?, `unread`? | `PATCH /instances/{id}/chats/{jid}` |
+| `list_blocked` | | `GET /instances/{id}/blocklist` |
+| `get_privacy` | | `GET /instances/{id}/privacy` |
 
 `?` marca argumento opcional. Com a chave de admin, acrescente `instance` (o id da instância) em
 todas as ferramentas, menos `list_instances`. Os argumentos significam o mesmo que os campos da

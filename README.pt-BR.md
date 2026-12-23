@@ -95,6 +95,11 @@ Planejados para as primeiras versões:
 - Ler e mudar o nome, o recado e a foto do número (e os dados comerciais no modo Cloud API)
 - Publicar status de texto, imagem e vídeo (os "stories" de 24 horas) e apagá-los
 
+**Conversas, bloqueio e privacidade**
+- Arquivar, fixar, silenciar (para sempre ou por algumas horas), marcar como não lida e apagar conversas, com eventos quando isso é feito no celular
+- Bloquear e desbloquear pessoas, e listar quem está bloqueado
+- Ler e mudar a privacidade (visto por último, online, foto, recado, confirmação de leitura, grupos, ligações)
+
 **Contatos e ligações**
 - Foto de perfil de contatos, grupos e canais
 - Evento de ligação recebida, recusar ligação por pedido ou automaticamente, com mensagem opcional
@@ -268,6 +273,10 @@ em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`.
 | `PUT` `DELETE` | `/instances/{id}/profile/photo` | Trocar ou remover a foto do perfil |
 | `POST` | `/instances/{id}/chats/presence` | Mostrar "digitando…" ou "gravando áudio…" numa conversa |
 | `POST` | `/instances/{id}/chats/read` | Marcar uma conversa (ou algumas mensagens) como lida |
+| `GET` `PATCH` `DELETE` | `/instances/{id}/chats/{jid}` | Ler, mudar (arquivar, fixar, silenciar, não lida) ou apagar uma conversa |
+| `GET` | `/instances/{id}/blocklist` | Pessoas que este número bloqueou |
+| `PUT` `DELETE` | `/instances/{id}/blocklist/{jid}` | Bloquear ou desbloquear uma pessoa |
+| `GET` `PUT` | `/instances/{id}/privacy` | Ler ou mudar a privacidade |
 | `POST` | `/instances/{id}/calls/reject` | Recusar uma ligação recebida |
 | `GET` `PUT` | `/instances/{id}/settings` | Opções da instância (recusa automática de ligações, palavras de parada) |
 | `GET` `POST` | `/instances/{id}/optouts` | Lista de descadastro: ler ou incluir um contato |
@@ -627,7 +636,7 @@ instalador). Entre com a chave de administrador. Ele permite:
   número — mascarado por padrão (`5511****21`), com um botão para mostrar.
 - **Uma instância** — conectar por QR code ou código de pareamento, enviar teste, desvincular;
   o número, o nome do perfil e a conta; gerar uma nova chave de API; URL, segredo e eventos com
-  falha do webhook (reenviar ou descartar); recusa automática de ligações; o perfil do número (nome, recado, foto) e status; palavras de parada e a lista de descadastro; o registro de envios; os envios, inclusive
+  falha do webhook (reenviar ou descartar); recusa automática de ligações; o perfil do número (nome, recado, foto), status, privacidade e bloqueados; palavras de parada e a lista de descadastro; o registro de envios; os envios, inclusive
   a contagem do dia contra os limites diários e a pausa depois de falhas.
 - **Administração** — o endereço do servidor e a chave de administrador (mascarada, com copiar),
   a versão da API e o que mudou. Sem cobrança: a API é gratuita.
@@ -660,6 +669,7 @@ HTTP). Adicione-o a um cliente MCP com uma chave de API:
 Ferramentas: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete_message`,
 `check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `list_labels`,
 `get_chat_labels`, `label_chat`, `send_template`, `send_buttons`, `send_list`, `list_templates`, `send_location`, `send_poll`, `get_profile`,
+`get_chat`, `update_chat`, `list_blocked`, `get_privacy`,
 `get_instance` e, com a
 chave de admin, `list_instances` (aí as outras ferramentas pedem o argumento `instance`). Cada
 ferramenta roda a mesma rota REST, então valem as mesmas validações e limites de envio. Prefira
