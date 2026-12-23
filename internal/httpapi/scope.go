@@ -11,7 +11,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"go.mau.fi/whatsmeow/types"
+
 	"github.com/firezaprepo/firezap-api/internal/auth"
+	"github.com/firezaprepo/firezap-api/internal/instance"
 	"github.com/firezaprepo/firezap-api/internal/store"
 )
 
@@ -156,29 +159,23 @@ func sameChat(a, b string) bool {
 }
 
 // chatKey reduces a chat to a comparable form: the digits of a phone number, or the lowercase
-// JID of anything else.
+// JID of anything else. It reads the chat exactly as the routes do (instance.ParseRecipient), so
+// what is checked is what is used: "551198765432.1@s.whatsapp.net" is the user 551198765432
+// (WhatsApp reads ".1" as an agent), not 5511987654321. Anything the routes would refuse is "".
 func chatKey(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	if s == "" {
+	jid, err := instance.ParseRecipient(strings.ToLower(strings.TrimSpace(s)))
+	if err != nil || jid.User == "" {
 		return ""
 	}
-	user, server, hasServer := strings.Cut(s, "@")
-	if hasServer && server != "s.whatsapp.net" && server != "c.us" {
-		if i := strings.IndexByte(user, ':'); i >= 0 { // device suffix
-			user = user[:i]
+	if jid.Server == types.DefaultUserServer || jid.Server == types.LegacyUserServer {
+		for _, r := range jid.User {
+			if r < '0' || r > '9' {
+				return ""
+			}
 		}
-		return user + "@" + server
+		return jid.User
 	}
-	if i := strings.IndexByte(user, ':'); i >= 0 {
-		user = user[:i]
-	}
-	var d strings.Builder
-	for _, r := range user {
-		if r >= '0' && r <= '9' {
-			d.WriteRune(r)
-		}
-	}
-	return d.String()
+	return jid.User + "@" + jid.Server
 }
 
 // phoneVariant is the same Brazilian mobile with or without the ninth digit ("" otherwise).

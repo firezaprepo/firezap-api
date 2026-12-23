@@ -334,6 +334,17 @@ func (s *Server) getInstance(w http.ResponseWriter, r *http.Request) {
 	}
 	c := s.webhookCounts(r.Context())[info.ID]
 	info.Webhook = &c
+	if !callerOf(r).full {
+		// A limited key does not manage the webhook nor the settings: it does not see them
+		// either (GET /webhook already needs the full key).
+		info.WebhookURL, info.Settings = "", instance.Settings{}
+		raw, _ := json.Marshal(info)
+		var out map[string]any
+		_ = json.Unmarshal(raw, &out)
+		delete(out, "settings")
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
 	writeJSON(w, http.StatusOK, info)
 }
 

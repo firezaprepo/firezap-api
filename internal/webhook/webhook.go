@@ -15,9 +15,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"sync/atomic"
 	"time"
 )
@@ -178,6 +180,20 @@ func (d *Dispatcher) deliver(target Target, evt Event, body []byte) {
 }
 
 func (d *Dispatcher) post(target Target, body []byte) error {
+	return withoutURL(d.send(target, body))
+}
+
+// withoutURL drops the URL from a request error: Go's *url.Error prints it whole, and a webhook
+// URL may carry a secret in its query string. The error is stored in the outbox and logged.
+func withoutURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return fmt.Errorf("%s: %w", ue.Op, ue.Err)
+	}
+	return err
+}
+
+func (d *Dispatcher) send(target Target, body []byte) error {
 	ctx, cancel := context.WithTimeout(context.Background(), d.client.Timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.URL, bytes.NewReader(body))

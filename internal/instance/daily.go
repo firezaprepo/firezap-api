@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
 	"go.mau.fi/whatsmeow"
@@ -211,7 +213,7 @@ func (m *Manager) noteResult(rt *runtime, err error) {
 		m.emit(rt, "send.paused", map[string]any{
 			"failures":  m.daily.PauseAfter,
 			"until":     until.UTC(),
-			"lastError": err.Error(),
+			"lastError": maskNumbers(err.Error()), // the event may reach keys limited to other chats
 		})
 	}
 }
@@ -297,4 +299,15 @@ func (m *Manager) markChats(rt *runtime, chats ...string) {
 			m.log.Error("daily limits: record known chats", "instance", id, "error", err)
 		}
 	}()
+}
+
+// longNumber is a phone number (or LID) inside an error text.
+var longNumber = regexp.MustCompile(`\d{8,}`)
+
+// maskNumbers hides the middle of the numbers in an error text sent with an event: the server
+// log keeps the whole text.
+func maskNumbers(s string) string {
+	return longNumber.ReplaceAllStringFunc(s, func(n string) string {
+		return n[:4] + strings.Repeat("*", len(n)-6) + n[len(n)-2:]
+	})
 }

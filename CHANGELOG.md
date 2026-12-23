@@ -7,6 +7,17 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+### Security
+- A key limited to some chats now reads each chat exactly as the routes do. Before, a JID with a
+  dot (`551198765432.1@s.whatsapp.net`) passed the check as the allowed number but was sent to
+  a different one, a prefix of it.
+- A limited key no longer sees the webhook URL nor the settings in `GET /instances/{id}` (and
+  `get_instance`): like `GET /instances/{id}/webhook`, they are for the instance key.
+- `send.paused` masks the numbers in `lastError` (the server log keeps the whole text): the event
+  also reaches keys limited to other chats.
+- A failed webhook delivery no longer stores nor logs the webhook URL, which may carry a secret in
+  its query string.
+
 ## [0.13.0] - 2026-12-23
 
 ### Added

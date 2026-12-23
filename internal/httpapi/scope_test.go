@@ -21,6 +21,10 @@ func TestChatKey(t *testing.T) {
 		"120363000000000001@g.us":         "120363000000000001@g.us",
 		"123456789012345:3@lid":           "123456789012345@lid",
 		"  ":                              "",
+		// WhatsApp reads what follows a dot as an agent: this is the user 551198765432.
+		"551198765432.1@s.whatsapp.net": "551198765432",
+		"5511.900000001":                "",
+		"abc@s.whatsapp.net":            "",
 	}
 	for in, want := range cases {
 		if got := chatKey(in); got != want {
@@ -161,6 +165,9 @@ func TestAuthorize(t *testing.T) {
 		{"send: privacy change refused", send, "PUT", "/instances/a/privacy", `{"lastSeen":"none"}`, 403},
 		{"chats: pin allowed chat", some, "PATCH", "/instances/a/chats/551188880001", `{"pinned":true}`, 200},
 		{"chats: pin another chat", some, "PATCH", "/instances/a/chats/5511900000001", `{"pinned":true}`, 403},
+		{"chats: dotted JID naming a prefix", some, "POST", "/instances/a/messages/text", `{"to":"551198888000.1@s.whatsapp.net","text":"hi"}`, 403},
+		{"chats: dotted JID in the path", some, "PATCH", "/instances/a/chats/551198888000.1@s.whatsapp.net", `{"pinned":true}`, 403},
+		{"chats: dotted number to check", some, "POST", "/instances/a/contacts/check", `{"numbers":["551198888000.1@s.whatsapp.net"]}`, 403},
 		{"chats: poll to another group", some, "POST", "/instances/a/messages/poll", `{"to":"120363000000000002@g.us","name":"q","options":["a","b"]}`, 403},
 	}
 	for _, c := range cases {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -234,5 +235,15 @@ func TestDayStats(t *testing.T) {
 	m2, rt2 := testManager(DailyLimits{}, &fakePace{known: map[string]bool{}})
 	if st := m2.dayStats(rt2, time.Now()); st.SentLimit != nil || st.NewChatLimit != nil {
 		t.Fatalf("without schedules there are no limits to show: %+v", st)
+	}
+}
+
+func TestMaskNumbers(t *testing.T) {
+	got := maskNumbers("number is not on WhatsApp: +5511900000001 (checked with and without the ninth digit)")
+	if strings.Contains(got, "5511900000001") || !strings.Contains(got, "+5511*******01") {
+		t.Errorf("%q", got)
+	}
+	if maskNumbers("try again in 1234 ms") != "try again in 1234 ms" {
+		t.Error("short numbers are kept")
 	}
 }

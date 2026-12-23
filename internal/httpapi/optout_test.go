@@ -38,3 +38,14 @@ func TestOptOutsAndSendsNeedTheInstanceKey(t *testing.T) {
 		}
 	}
 }
+
+func TestChatAndPrivacyErrors(t *testing.T) {
+	s := &Server{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	for _, err := range []error{fmt.Errorf("%w: x", instance.ErrInvalidChatChange), fmt.Errorf("%w: x", instance.ErrInvalidPrivacy)} {
+		w := httptest.NewRecorder()
+		s.fail(w, err)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%v: status %d, want 400", err, w.Code)
+		}
+	}
+}
