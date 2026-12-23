@@ -337,15 +337,6 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 			chats = append(chats, k)
 		}
 	}
-	n, err := s.store.CountKeys(r.Context(), id)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if n >= maxKeysPerInstance {
-		writeError(w, http.StatusConflict, "this instance already has 20 keys: revoke one first")
-		return
-	}
 	key, err := auth.NewKey()
 	if err != nil {
 		s.fail(w, err)
@@ -357,7 +348,12 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := store.APIKey{ID: "k_" + kid[:12], Instance: id, Name: body.Name, Access: body.Access, Chats: chats, CreatedAt: time.Now().UTC()}
-	if err := s.store.CreateKey(r.Context(), rec, auth.HashKey(key)); err != nil {
+	err = s.store.CreateKey(r.Context(), rec, auth.HashKey(key), maxKeysPerInstance)
+	if errors.Is(err, store.ErrTooManyKeys) {
+		writeError(w, http.StatusConflict, "this instance already has 20 keys: revoke one first")
+		return
+	}
+	if err != nil {
 		s.fail(w, err)
 		return
 	}

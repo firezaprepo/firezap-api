@@ -1,0 +1,22 @@
+# Secret scan run by CI over the whole git history (gitleaks, default rules).
+#
+# Only the exact made-up values used in the docs and examples are allowed below, never whole
+# files: a real key pasted into a README or a guide must still fail the build. When a new example
+# trips the scan, prefer a placeholder that is obviously not a key ($INSTANCE_KEY, <key>) over
+# adding it here.
+title = "FireZAP API"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholders and made-up values in the docs and examples"
+regexTarget = "secret"
+regexes = [
+  '''^INSTANCE_KEY$''',
+  '''^CHAVE_DA_INSTANCIA$''',
+  '''^0123456789abcdef0123456789abcdef$''',
+  '''^q2Zx0b8N1d5mH3kT7vR9sW4yA6cE$''',
+  '''^3f9a0c7e1b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a1c3e5b7d$''',
+  '''^9b8a7c6d5e4f30211a2b3c4d5e6f708192a3b4c5d6e7f809$''',
+]

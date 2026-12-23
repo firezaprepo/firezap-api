@@ -7,6 +7,22 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+### Security
+- Two requests creating a scoped key at the same moment could go past the limit of 20 keys per
+  instance (both counted 19). The count and the insert now run in one transaction, locked per
+  instance.
+- `go.mod` requires Go 1.27.5, which fixes five vulnerabilities in `net/http` and `encoding/json`
+  that the server reaches (GO-2026-6859, GO-2026-7038, GO-2026-7049, GO-2026-7051,
+  GO-2026-7052). The published images were already built with it; this also covers builds from
+  source with an older Go. `golang.org/x/net` goes to v0.65.0 and `golang.org/x/crypto` to
+  v0.62.0.
+
+### Changed
+- CI runs `govulncheck` and a secret scan of the whole git history (`gitleaks`, allowlist of the
+  made-up example values in `.gitleaks.toml`) on every push and every Monday; an image or a
+  release is only published when both pass. The GitHub Actions are pinned by commit, kept up to
+  date by Dependabot.
+
 ## [0.13.1] - 2026-12-23
 
 ### Security

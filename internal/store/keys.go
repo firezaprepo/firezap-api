@@ -65,16 +65,40 @@ func scanKey(row interface{ Scan(...any) error }) (APIKey, error) {
 	return k, nil
 }
 
-// CreateKey stores a scoped key by its hash.
-func (s *Store) CreateKey(ctx context.Context, k APIKey, hash string) error {
+// ErrTooManyKeys is returned by CreateKey when the instance already has limit scoped keys.
+var ErrTooManyKeys = errors.New("too many keys")
+
+// CreateKey stores a scoped key by its hash, unless the instance already has limit of them. The
+// count and the insert run in one transaction under a lock per instance, so two requests at the
+// same moment cannot both see limit-1 and go past the limit.
+func (s *Store) CreateKey(ctx context.Context, k APIKey, hash string, limit int) error {
 	chats := k.Chats
 	if chats == nil {
 		chats = []string{}
 	}
-	_, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('fz_api_keys:' || $1))`, k.Instance); err != nil {
+		return err
+	}
+	// A new statement after the lock: under READ COMMITTED it sees the keys the request that held
+	// the lock before has committed.
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM fz_api_keys WHERE instance_id = $1`, k.Instance).Scan(&n); err != nil {
+		return err
+	}
+	if n >= limit {
+		return ErrTooManyKeys
+	}
+	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO fz_api_keys (id, instance_id, name, key_hash, access, chats) VALUES ($1, $2, $3, $4, $5, $6)`,
-		k.ID, k.Instance, k.Name, hash, k.Access, chats) // pgx encodes []string as text[]
-	return err
+		k.ID, k.Instance, k.Name, hash, k.Access, chats); err != nil { // pgx encodes []string as text[]
+		return err
+	}
+	return tx.Commit()
 }
 
 // Keys lists the scoped keys of an instance, oldest first.
@@ -93,13 +117,6 @@ func (s *Store) Keys(ctx context.Context, instanceID string) ([]APIKey, error) {
 		out = append(out, k)
 	}
 	return out, rows.Err()
-}
-
-// CountKeys returns how many scoped keys an instance has.
-func (s *Store) CountKeys(ctx context.Context, instanceID string) (int, error) {
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fz_api_keys WHERE instance_id = $1`, instanceID).Scan(&n)
-	return n, err
 }
 
 // KeyByHash returns the scoped key with this hash.

@@ -1,0 +1,12 @@
+# Keeps the actions pinned by commit in .github/workflows up to date. Go modules are not listed:
+# the weekly govulncheck run in CI flags the updates that matter for security, and whatsmeow is
+# updated by hand, since its releases change protocol behaviour.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
