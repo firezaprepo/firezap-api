@@ -7,6 +7,8 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
 ### Added
 - Locations: `POST /instances/{id}/messages/location` (both modes; `url` in Web mode only).
 - Polls: `POST /instances/{id}/messages/poll` (Web mode). Votes on any poll the number sent or
@@ -247,6 +249,7 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - `chatType` in `message.received`; `senderPn`/`chatPn` with the phone number when WhatsApp uses a
   LID; webhook address policy against SSRF.
 
+[0.12.0]: https://github.com/firezaprepo/firezap-api/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/firezaprepo/firezap-api/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/firezaprepo/firezap-api/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/firezaprepo/firezap-api/compare/v0.9.0...v0.10.0

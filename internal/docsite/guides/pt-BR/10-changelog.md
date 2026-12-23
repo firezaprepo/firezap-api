@@ -12,6 +12,23 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.12.0 — 23/12/2026
+
+### Novidades
+
+- Localização: `POST /instances/{id}/messages/location`, nos dois modos (`url` só no modo Web).
+- Enquetes: `POST /instances/{id}/messages/poll` (modo Web). Os votos de qualquer enquete que o
+  número enviou ou recebeu chegam no evento novo `poll.vote`, com as opções escolhidas pelo nome
+  (as enquetes ficam guardadas por 30 dias; as mais antigas trazem o hash das opções).
+- Status: `POST /instances/{id}/status` publica um status de texto (cor de fundo e fonte), imagem
+  ou vídeo, e `DELETE /instances/{id}/status/{messageId}` apaga um (modo Web).
+- Perfil do próprio número: `GET`/`PUT /instances/{id}/profile` lê e muda o nome e o recado (modo
+  Web) ou o recado e os dados comerciais (modo Cloud API);
+  `PUT`/`DELETE /instances/{id}/profile/photo` troca a foto (modo Web).
+- Ferramentas MCP `send_location`, `send_poll` e `get_profile`.
+- Painel: Editar perfil e Publicar status, na seção Número. Veja
+  [Localização, enquetes, status e perfil](15-location-polls-status-profile.md).
+
 ## 0.11.0 — 23/12/2026
 
 ### Novidades

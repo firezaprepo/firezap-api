@@ -701,6 +701,7 @@ version, install with `--version X.Y.Z` (or set `FZ_VERSION` in `.env`).
 - [x] **v0.9** — WhatsApp Business labels (list, create, edit, delete, label chats and messages, events)
 - [x] **v0.10** — Cloud API (official) mode behind the same endpoints, with templates, reply buttons and lists
 - [x] **v0.11** — Opt-out list with stop words, and a send log
+- [x] **v0.12** — Locations, polls with vote events, status and the number's own profile
 - [ ] **v1.0** — Production hardening
 
 Ideas and priorities are discussed in [Issues](https://github.com/firezaprepo/firezap-api/issues).

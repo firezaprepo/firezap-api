@@ -11,6 +11,23 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.12.0 — 2026-12-23
+
+### Added
+
+- Locations: `POST /instances/{id}/messages/location`, in both modes (`url` in Web mode only).
+- Polls: `POST /instances/{id}/messages/poll` (Web mode). Votes on any poll the number sent or
+  received arrive as the new `poll.vote` event, with the options chosen by name (polls are
+  remembered for 30 days; older ones carry the option hashes).
+- Status: `POST /instances/{id}/status` posts a text (background color and font), image or video
+  status, and `DELETE /instances/{id}/status/{messageId}` removes one (Web mode).
+- Own profile: `GET`/`PUT /instances/{id}/profile` reads and changes the name and about text (Web
+  mode) or the about text and business details (Cloud API mode);
+  `PUT`/`DELETE /instances/{id}/profile/photo` changes the photo (Web mode).
+- MCP tools `send_location`, `send_poll` and `get_profile`.
+- Dashboard: Edit profile and Post a status, in the Number section. See
+  [Locations, polls, status and profile](15-location-polls-status-profile.md).
+
 ## 0.11.0 — 2026-12-23
 
 ### Added
