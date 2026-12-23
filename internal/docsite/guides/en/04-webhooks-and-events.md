@@ -49,6 +49,7 @@ Request headers: `Content-Type: application/json`, `User-Agent: FireZAP-API-Webh
 | `label.chat` | A chat got or lost a label. |
 | `label.message` | A message got or lost a label. |
 | `template.status` | Cloud API mode: Meta approved, rejected or paused a template. |
+| `optout.update` | A contact joined the opt-out list (sent a stop word, or was added by request) or left it. |
 
 The full schema of each `data` is under **Webhook events** in the menu. A summary:
 
@@ -155,6 +156,14 @@ See [Sending limits](06-sending-limits.md).
 ```
 
 See [Labels](12-labels.md).
+
+### optout.update
+
+```json
+{ "chat": "5511900000001@s.whatsapp.net", "chatPn": "5511900000001@s.whatsapp.net", "optedOut": true, "source": "keyword", "word": "parar" }
+```
+
+`source` is `keyword` (the contact sent `word`) or `api`. See [Opt-out and send log](14-opt-out-and-send-log.md).
 
 ## Verifying the signature
 

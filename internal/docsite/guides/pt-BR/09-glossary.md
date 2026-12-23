@@ -44,7 +44,7 @@ de oito dígitos. A API testa as duas e envia para a que existe.
 **Webhook global** — Uma URL só, definida com a chave de admin, que recebe os eventos de todas as instâncias.
 
 **Evento** — Algo que aconteceu com um número (`message.received`, `message.status`, `connection.update`,
-`group.update`, `call.update`, `send.paused`, `label.update`, `label.chat`, `label.message`, `template.status`), entregue num envelope comum.
+`group.update`, `call.update`, `send.paused`, `label.update`, `label.chat`, `label.message`, `template.status`, `optout.update`), entregue num envelope comum.
 
 **Envelope** — O JSON em volta de todo evento: `id`, `event`, `instance`, `timestamp`, `data`.
 

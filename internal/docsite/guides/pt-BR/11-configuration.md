@@ -52,6 +52,7 @@ Veja como eles funcionam em [Limites de envio](06-sending-limits.md).
 | `SEND_NEW_CHAT_SCHEDULE` | vazio | O mesmo, contando só as primeiras mensagens para conversas privadas com quem o número nunca falou, por exemplo `5,10,20,40,60,80,100`. Vazio = sem limite. |
 | `SEND_PAUSE_AFTER_FAILURES` | `5` | Falhas de envio seguidas que pausam o envio da instância (de 0 a 1000; `0` = nunca). |
 | `SEND_PAUSE_MINUTES` | `15` | Quanto tempo dura a pausa (de 1 a 1440). |
+| `SEND_LOG_DAYS` | `30` | Dias que o registro de envios guarda (de 0 a 365; `0` = sem registro). Veja [Descadastro e registro de envios](14-opt-out-and-send-log.md). |
 
 As cotas aceitam até 366 valores; cada um precisa ser um número positivo e nunca menor que o
 anterior.

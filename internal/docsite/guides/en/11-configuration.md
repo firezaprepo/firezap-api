@@ -52,6 +52,7 @@ See [Sending limits](06-sending-limits.md) for how they work.
 | `SEND_NEW_CHAT_SCHEDULE` | empty | Same, counting only first messages to private chats the number never talked to, e.g. `5,10,20,40,60,80,100`. Empty = no limit. |
 | `SEND_PAUSE_AFTER_FAILURES` | `5` | Failed sends in a row that pause the instance's sending (0 to 1000; `0` = never). |
 | `SEND_PAUSE_MINUTES` | `15` | How long that pause lasts (1 to 1440). |
+| `SEND_LOG_DAYS` | `30` | Days the send log keeps (0 to 365; `0` = no log). See [Opt-out and send log](14-opt-out-and-send-log.md). |
 
 Schedules accept up to 366 values; each must be a positive number and never smaller than the one
 before it.

@@ -57,7 +57,7 @@ curl -X POST https://api.example.com/instances/meu-numero/keys \
 
 Seja qual for o acesso, uma chave limitada **nunca** conecta ou desvincula o número, muda o
 webhook ou as configurações, altera grupos (criar, renomear, membros, links de convite), recusa
-ligações ou gerencia chaves. Isso exige a chave da instância ou a de admin.
+ligações, gerencia chaves, nem lê ou altera a lista de descadastro e o registro de envios. Isso exige a chave da instância ou a de admin.
 
 **Só alguns chats.** Com `chats` (até 100 números de telefone ou JIDs de grupo), a chave só alcança
 esses chats:

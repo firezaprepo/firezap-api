@@ -54,6 +54,10 @@
       "description": "Per-instance options."
     },
     {
+      "name": "Opt-out & send log",
+      "description": "Contacts who asked not to be messaged again, and the record of everything the instance sent. See the guide *Opt-out and send log*."
+    },
+    {
       "name": "Groups & communities",
       "description": "Groups, members, invite links, photos and communities. Changes need this number to be an admin, as on the phone."
     },
@@ -1477,7 +1481,7 @@
           "Messages"
         ],
         "summary": "Send a text message",
-        "description": "Sends a text to a person, group or channel (channels: only owners and admins can post). Phone numbers are checked with WhatsApp first; Brazilian mobile numbers are tried with and without the ninth digit and the answer's `to` is where the message really went. Goes through the instance's send queue and limits; a first message to a private chat the number never talked to also counts against `SEND_NEW_CHAT_SCHEDULE`.\n\n**Cloud API mode:** phone numbers only (no groups, channels or LIDs). Free-form messages reach a contact only within 24 hours of their last message; outside it the API answers 422 and only a template (`POST /instances/{id}/messages/template`) can be delivered.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "description": "Sends a text to a person, group or channel (channels: only owners and admins can post). Phone numbers are checked with WhatsApp first; Brazilian mobile numbers are tried with and without the ninth digit and the answer's `to` is where the message really went. Goes through the instance's send queue and limits; a first message to a private chat the number never talked to also counts against `SEND_NEW_CHAT_SCHEDULE`.\n\n**Cloud API mode:** phone numbers only (no groups, channels or LIDs). Free-form messages reach a contact only within 24 hours of their last message; outside it the API answers 422 and only a template (`POST /instances/{id}/messages/template`) can be delivered.\n\nA private chat on the opt-out list answers `409` and nothing is sent.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -1531,7 +1535,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/NotConnected"
+            "$ref": "#/components/responses/NotConnectedOrOptedOut"
           },
           "422": {
             "$ref": "#/components/responses/NotOnWhatsApp"
@@ -1559,7 +1563,7 @@
           "Messages"
         ],
         "summary": "Send image, video, audio, document or sticker",
-        "description": "Uploads a file to WhatsApp and sends it. The file comes from `url` (downloaded by the server, same address rules as webhooks) or `base64`, up to `MEDIA_MAX_MB`. Wrong formats are refused instead of arriving broken on the phone (see `type`).\n\n**Cloud API mode:** phone numbers only (no groups, channels or LIDs). Free-form messages reach a contact only within 24 hours of their last message; outside it the API answers 422 and only a template (`POST /instances/{id}/messages/template`) can be delivered. Stickers must be WebP; mentions are refused.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "description": "Uploads a file to WhatsApp and sends it. The file comes from `url` (downloaded by the server, same address rules as webhooks) or `base64`, up to `MEDIA_MAX_MB`. Wrong formats are refused instead of arriving broken on the phone (see `type`).\n\n**Cloud API mode:** phone numbers only (no groups, channels or LIDs). Free-form messages reach a contact only within 24 hours of their last message; outside it the API answers 422 and only a template (`POST /instances/{id}/messages/template`) can be delivered. Stickers must be WebP; mentions are refused.\n\nA private chat on the opt-out list answers `409` and nothing is sent.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -1615,7 +1619,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/NotConnected"
+            "$ref": "#/components/responses/NotConnectedOrOptedOut"
           },
           "413": {
             "$ref": "#/components/responses/TooLarge"
@@ -1646,7 +1650,7 @@
           "Messages"
         ],
         "summary": "Send contact cards",
-        "description": "Sends 1 to 10 contact cards (vCard). The cards carry the WhatsApp id of each number.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "description": "Sends 1 to 10 contact cards (vCard). The cards carry the WhatsApp id of each number.\n\nA private chat on the opt-out list answers `409` and nothing is sent.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -1706,7 +1710,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/NotConnected"
+            "$ref": "#/components/responses/NotConnectedOrOptedOut"
           },
           "422": {
             "$ref": "#/components/responses/NotOnWhatsApp"
@@ -2418,7 +2422,22 @@
                 },
                 "example": {
                   "rejectCalls": true,
-                  "rejectCallMessage": "We do not take calls here. Please send a message."
+                  "rejectCallMessage": "We do not take calls here. Please send a message.",
+                  "optOut": true,
+                  "optOutWords": [
+                    "parar",
+                    "pare",
+                    "sair",
+                    "stop",
+                    "descadastrar",
+                    "unsubscribe"
+                  ],
+                  "optOutReply": "Done: you will not get messages from us anymore. Send VOLTAR to come back.",
+                  "optInWords": [
+                    "voltar",
+                    "start"
+                  ],
+                  "optInReply": "Welcome back!"
                 }
               }
             }
@@ -2441,7 +2460,7 @@
           "Settings"
         ],
         "summary": "Change the settings",
-        "description": "Changes only the fields sent; the others keep their values. Send `\"rejectCallMessage\": \"\"` to clear the message.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "description": "Changes only the fields sent; the others keep their values. Send `\"rejectCallMessage\": \"\"` to clear the message, and `[]` in `optOutWords` or `optInWords` for the default words.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -2461,8 +2480,8 @@
                 "$ref": "#/components/schemas/Settings"
               },
               "example": {
-                "rejectCalls": true,
-                "rejectCallMessage": "We do not take calls here. Please send a message."
+                "optOut": true,
+                "optOutReply": "Done: you will not get messages from us anymore. Send VOLTAR to come back."
               }
             }
           }
@@ -2477,7 +2496,22 @@
                 },
                 "example": {
                   "rejectCalls": true,
-                  "rejectCallMessage": "We do not take calls here. Please send a message."
+                  "rejectCallMessage": "We do not take calls here. Please send a message.",
+                  "optOut": true,
+                  "optOutWords": [
+                    "parar",
+                    "pare",
+                    "sair",
+                    "stop",
+                    "descadastrar",
+                    "unsubscribe"
+                  ],
+                  "optOutReply": "Done: you will not get messages from us anymore. Send VOLTAR to come back.",
+                  "optInWords": [
+                    "voltar",
+                    "start"
+                  ],
+                  "optInReply": "Welcome back!"
                 }
               }
             }
@@ -4985,7 +5019,7 @@
           "Cloud API"
         ],
         "summary": "Send a template (Cloud API)",
-        "description": "Sends a message template approved in WhatsApp Manager. Templates are the only messages the Cloud API delivers to a contact who has not written in the last 24 hours. Cloud API mode only (409 in Web mode).\n\nA `200` means Meta accepted the message; delivery (or a failure) arrives later in `message.status`.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "description": "Sends a message template approved in WhatsApp Manager. Templates are the only messages the Cloud API delivers to a contact who has not written in the last 24 hours. Cloud API mode only (409 in Web mode).\n\nA `200` means Meta accepted the message; delivery (or a failure) arrives later in `message.status`.\n\nA private chat on the opt-out list answers `409` and nothing is sent.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "x-scope": "send",
         "security": [
@@ -5056,7 +5090,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/CloudUnsupported"
+            "$ref": "#/components/responses/CloudUnsupportedOrOptedOut"
           },
           "422": {
             "$ref": "#/components/responses/CloudAPIError"
@@ -5219,7 +5253,7 @@
           "Cloud API"
         ],
         "summary": "Send reply buttons (Cloud API)",
-        "description": "A text with up to three reply buttons. The person's choice arrives as a `message.received` of type `button_reply` with the button's `id` in `reply`. Like any free-form message, it reaches the contact only within 24 hours of their last message (otherwise `422`). Cloud API mode only: WhatsApp does not show buttons sent by linked devices (409 in Web mode).\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "description": "A text with up to three reply buttons. The person's choice arrives as a `message.received` of type `button_reply` with the button's `id` in `reply`. Like any free-form message, it reaches the contact only within 24 hours of their last message (otherwise `422`). Cloud API mode only: WhatsApp does not show buttons sent by linked devices (409 in Web mode).\n\nA private chat on the opt-out list answers `409` and nothing is sent.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "x-scope": "send",
         "security": [
@@ -5286,7 +5320,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/CloudUnsupported"
+            "$ref": "#/components/responses/CloudUnsupportedOrOptedOut"
           },
           "422": {
             "$ref": "#/components/responses/CloudAPIError"
@@ -5311,7 +5345,7 @@
           "Cloud API"
         ],
         "summary": "Send a list (Cloud API)",
-        "description": "A text with a button that opens a list of up to ten options, in sections. The choice arrives as a `message.received` of type `list_reply` with the row's `id` in `reply`. Like any free-form message, it reaches the contact only within 24 hours of their last message (otherwise `422`). Cloud API mode only (409 in Web mode).\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "description": "A text with a button that opens a list of up to ten options, in sections. The choice arrives as a `message.received` of type `list_reply` with the row's `id` in `reply`. Like any free-form message, it reaches the contact only within 24 hours of their last message (otherwise `422`). Cloud API mode only (409 in Web mode).\n\nA private chat on the opt-out list answers `409` and nothing is sent.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "x-scope": "send",
         "security": [
@@ -5392,7 +5426,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/CloudUnsupported"
+            "$ref": "#/components/responses/CloudUnsupportedOrOptedOut"
           },
           "422": {
             "$ref": "#/components/responses/CloudAPIError"
@@ -5731,6 +5765,303 @@
           },
           "502": {
             "$ref": "#/components/responses/CloudAPIError"
+          }
+        }
+      }
+    },
+    "/instances/{id}/optouts": {
+      "get": {
+        "operationId": "listOptOuts",
+        "tags": [
+          "Opt-out & send log"
+        ],
+        "summary": "List the opt-out list",
+        "description": "Contacts who asked not to get messages from this number, newest first. New messages to them answer `409`.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptOutList"
+                },
+                "example": {
+                  "optOuts": [
+                    {
+                      "chat": "5511900000002@s.whatsapp.net",
+                      "source": "keyword",
+                      "word": "parar",
+                      "createdAt": "2026-12-23T14:05:00Z"
+                    }
+                  ],
+                  "total": 1
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addOptOut",
+        "tags": [
+          "Opt-out & send log"
+        ],
+        "summary": "Add a contact to the opt-out list",
+        "description": "For someone who asked by another channel (phone, e-mail, a form). Adding one already on the list changes nothing. Sends the `optout.update` event.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptOutRequest"
+              },
+              "example": {
+                "chat": "5511900000002"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "On the list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptOut"
+                },
+                "example": {
+                  "chat": "5511900000002@s.whatsapp.net",
+                  "source": "api",
+                  "createdAt": "2026-12-23T14:05:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/optouts/{chat}": {
+      "delete": {
+        "operationId": "removeOptOut",
+        "tags": [
+          "Opt-out & send log"
+        ],
+        "summary": "Take a contact off the opt-out list",
+        "description": "Only when the contact asked to hear from you again. Any form of the person works (phone number with or without the ninth digit, JID or LID). Sends the `optout.update` event.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "5511900000002"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Taken off."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No such instance, or the contact is not on the list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "the contact is not on the opt-out list"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/sends": {
+      "get": {
+        "operationId": "listSends",
+        "tags": [
+          "Opt-out & send log"
+        ],
+        "summary": "Read the send log",
+        "description": "Every message the instance sent or tried to send, newest first, with its delivery status. The content is not kept. Lines are kept for `SEND_LOG_DAYS` days (default 30; 0 turns the log off and this route answers `409`).\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sent",
+                "delivered",
+                "read",
+                "played",
+                "failed",
+                "blocked"
+              ]
+            }
+          },
+          {
+            "name": "chat",
+            "in": "query",
+            "description": "A phone number or JID: every form of the person is matched.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "5511900000002"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "`next` of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendList"
+                },
+                "example": {
+                  "sends": [
+                    {
+                      "id": 1042,
+                      "messageId": "3EB0A7533349DC6C432661",
+                      "chat": "5511900000002@s.whatsapp.net",
+                      "kind": "text",
+                      "source": "api",
+                      "status": "read",
+                      "createdAt": "2026-12-23T14:00:00Z",
+                      "updatedAt": "2026-12-23T14:02:11Z"
+                    },
+                    {
+                      "id": 1041,
+                      "chat": "5511900000003@s.whatsapp.net",
+                      "kind": "template",
+                      "source": "api",
+                      "status": "blocked",
+                      "error": "opt-out",
+                      "createdAt": "2026-12-23T13:59:00Z",
+                      "updatedAt": "2026-12-23T13:59:00Z"
+                    }
+                  ],
+                  "next": "1041"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The send log is off (`SEND_LOG_DAYS=0`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
           }
         }
       }
@@ -6278,6 +6609,60 @@
           }
         }
       }
+    },
+    "optout.update": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "optout.update",
+        "operationId": "event_optout_update",
+        "description": "A contact joined the opt-out list (they sent a stop word, or were added by request) or left it. `data` is `OptOutUpdateData`.",
+        "x-data-schema": "OptOutUpdateData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "optout.update"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/OptOutUpdateData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "5c2e9a1f7b3d4e6a8c0f1234",
+                "event": "optout.update",
+                "instance": "my-number",
+                "timestamp": "2026-12-23T14:05:00Z",
+                "data": {
+                  "chat": "5511900000002@s.whatsapp.net",
+                  "chatPn": "5511900000002@s.whatsapp.net",
+                  "optedOut": true,
+                  "source": "keyword",
+                  "word": "parar"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6390,6 +6775,50 @@
             "maxLength": 1000,
             "description": "Text sent to the caller after an automatic rejection (empty: none). It goes through the send queue and limits like any message.",
             "example": "We do not take calls here. Please send a message."
+          },
+          "optOut": {
+            "type": "boolean",
+            "description": "Listen for stop words: a contact who sends one of `optOutWords` alone, in a private chat, joins the opt-out list, and one of `optInWords` takes them off. The list itself always applies, on or off.",
+            "example": true
+          },
+          "optOutWords": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "maxItems": 20,
+            "description": "Words that opt a contact out, compared to the whole message ignoring case, accents, punctuation and emoji. Send `[]` for the defaults: `parar`, `pare`, `sair`, `stop`, `descadastrar`, `unsubscribe`.",
+            "example": [
+              "parar",
+              "sair",
+              "stop"
+            ]
+          },
+          "optOutReply": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Sent to a contact right after they opt out (empty: none).",
+            "example": "Done: you will not get messages from us anymore. Send VOLTAR to come back."
+          },
+          "optInWords": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "maxItems": 20,
+            "description": "Words that take a contact off the list. Send `[]` for the defaults: `voltar`, `start`.",
+            "example": [
+              "voltar",
+              "start"
+            ]
+          },
+          "optInReply": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Sent to a contact who opted back in (empty: none).",
+            "example": "Welcome back!"
           }
         }
       },
@@ -7802,7 +8231,8 @@
           "label.update",
           "label.chat",
           "label.message",
-          "template.status"
+          "template.status",
+          "optout.update"
         ]
       },
       "Event": {
@@ -9116,6 +9546,202 @@
             "description": "Why, when Meta says (for example INVALID_FORMAT)."
           }
         }
+      },
+      "OptOut": {
+        "type": "object",
+        "required": [
+          "chat",
+          "source",
+          "createdAt"
+        ],
+        "description": "A contact on the opt-out list.",
+        "properties": {
+          "chat": {
+            "type": "string",
+            "description": "The contact: the phone-number JID when it is known, otherwise the LID.",
+            "example": "5511900000002@s.whatsapp.net"
+          },
+          "alt": {
+            "type": "string",
+            "description": "The other form of the same person (the LID), when WhatsApp told it.",
+            "example": "123456789012345@lid"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "keyword",
+              "api"
+            ],
+            "description": "`keyword`: they sent a stop word; `api`: added by request."
+          },
+          "word": {
+            "type": "string",
+            "description": "The stop word they sent.",
+            "example": "parar"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OptOutList": {
+        "type": "object",
+        "required": [
+          "optOuts",
+          "total"
+        ],
+        "properties": {
+          "optOuts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptOut"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "example": 1
+          }
+        }
+      },
+      "OptOutRequest": {
+        "type": "object",
+        "required": [
+          "chat"
+        ],
+        "properties": {
+          "chat": {
+            "type": "string",
+            "description": "Phone number (any format, with country code) or private-chat JID.",
+            "example": "5511900000002"
+          }
+        }
+      },
+      "SendEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "chat",
+          "kind",
+          "source",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "One message the instance sent or tried to send. The content is not kept.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1042
+          },
+          "messageId": {
+            "type": "string",
+            "description": "WhatsApp's message id (absent when nothing was sent).",
+            "example": "3EB0A7533349DC6C432661"
+          },
+          "chat": {
+            "type": "string",
+            "example": "5511900000002@s.whatsapp.net"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`text`, `image`, `video`, `audio`, `document`, `sticker`, `contact`, `location`, `poll`, `reaction`, `edit`, `revoke`, `template`, `buttons`, `list`…",
+            "example": "text"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "api",
+              "auto"
+            ],
+            "description": "`auto`: an automatic reply of the API (opt-out confirmation, message after rejecting a call)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "delivered",
+              "read",
+              "played",
+              "failed",
+              "blocked"
+            ],
+            "description": "Moves forward with the receipts. `failed`: WhatsApp or Meta refused it; `blocked`: the contact is on the opt-out list."
+          },
+          "error": {
+            "type": "string",
+            "description": "Why it failed or was blocked.",
+            "example": "opt-out"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SendList": {
+        "type": "object",
+        "required": [
+          "sends"
+        ],
+        "properties": {
+          "sends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SendEntry"
+            }
+          },
+          "next": {
+            "type": "string",
+            "description": "Pass as `before` for the next page; absent on the last one.",
+            "example": "1001"
+          }
+        }
+      },
+      "OptOutUpdateData": {
+        "type": "object",
+        "required": [
+          "chat",
+          "optedOut",
+          "source"
+        ],
+        "description": "A contact joined or left the opt-out list.",
+        "properties": {
+          "chat": {
+            "type": "string",
+            "example": "5511900000002@s.whatsapp.net"
+          },
+          "chatPn": {
+            "type": "string",
+            "description": "The phone-number JID, when known.",
+            "example": "5511900000002@s.whatsapp.net"
+          },
+          "alt": {
+            "type": "string",
+            "example": "123456789012345@lid"
+          },
+          "optedOut": {
+            "type": "boolean",
+            "description": "`true`: on the list now; `false`: taken off."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "keyword",
+              "api"
+            ]
+          },
+          "word": {
+            "type": "string",
+            "description": "The word they sent (source `keyword`).",
+            "example": "parar"
+          }
+        }
       }
     },
     "responses": {
@@ -9367,6 +9993,63 @@
             "example": {
               "error": "Meta refused the access token or its permissions: Error validating access token",
               "metaCode": 190
+            }
+          }
+        }
+      },
+      "OptedOut": {
+        "description": "The contact is on the opt-out list: nothing was sent.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "the contact opted out: 5511900000002@s.whatsapp.net asked not to get messages from this number; they stay on the opt-out list until they send an opt-in word or are removed with DELETE /instances/{id}/optouts/{chat}"
+            }
+          }
+        }
+      },
+      "NotConnectedOrOptedOut": {
+        "description": "The instance is not connected (link it first, or wait for it to reconnect). Or the contact is on the opt-out list: nothing was sent.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "notConnected": {
+                "value": {
+                  "error": "instance is not connected"
+                }
+              },
+              "optedOut": {
+                "value": {
+                  "error": "the contact opted out: 5511900000002@s.whatsapp.net asked not to get messages from this number; they stay on the opt-out list until they send an opt-in word or are removed with DELETE /instances/{id}/optouts/{chat}"
+                }
+              }
+            }
+          }
+        }
+      },
+      "CloudUnsupportedOrOptedOut": {
+        "description": "Not available for this instance: a Cloud API action on a Web mode instance, or the reverse. Or the contact is on the opt-out list: nothing was sent.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "cloudUnsupported": {
+                "value": {
+                  "error": "this instance is not in Cloud API mode"
+                }
+              },
+              "optedOut": {
+                "value": {
+                  "error": "the contact opted out: 5511900000002@s.whatsapp.net asked not to get messages from this number; they stay on the opt-out list until they send an opt-in word or are removed with DELETE /instances/{id}/optouts/{chat}"
+                }
+              }
             }
           }
         }

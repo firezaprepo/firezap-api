@@ -413,6 +413,13 @@ func (m *Manager) cloudSend(ctx context.Context, rt *runtime, digits string, pay
 	if err != nil {
 		return Sent{}, err
 	}
+	kind := cloudKind(payload)
+	if remember { // a new message: reactions are not refused
+		if err := m.checkOptOut(ctx, rt, []string{digits + "@" + types.DefaultUserServer}); err != nil {
+			m.logSend(ctx, rt, SendEntry{Chat: digits + "@" + types.DefaultUserServer, Kind: kind, Status: "blocked", Error: "opt-out"})
+			return Sent{}, err
+		}
+	}
 	if freeForm {
 		if err := m.checkWindow(ctx, rt, digits); err != nil {
 			return Sent{}, err
@@ -428,6 +435,7 @@ func (m *Manager) cloudSend(ctx context.Context, rt *runtime, digits string, pay
 	m.countSent(ctx, rt, sentAt, 1, false)
 	if err != nil {
 		m.noteCloudError(rt, err)
+		m.logSend(ctx, rt, SendEntry{Chat: digits + "@" + types.DefaultUserServer, Kind: kind, Status: "failed", Error: err.Error()})
 		return Sent{}, err
 	}
 	to := digits
@@ -435,6 +443,7 @@ func (m *Manager) cloudSend(ctx context.Context, rt *runtime, digits string, pay
 		to = res.WaID
 	}
 	chat := to + "@" + types.DefaultUserServer
+	m.logSend(ctx, rt, SendEntry{MessageID: res.MessageID, Chat: chat, Kind: kind, Status: "sent"})
 	if remember {
 		m.rememberSent(rt, res.MessageID, chat)
 	}
@@ -483,7 +492,11 @@ func (m *Manager) cloudMedia(ctx context.Context, rt *runtime, to string, out Ou
 	if err := cloudContext(payload, out.Quote); err != nil {
 		return Sent{}, err
 	}
-	// The window is checked before the upload, which is the slow part.
+	// The opt-out list and the window are checked before the upload, which is the slow part.
+	if err := m.checkOptOut(ctx, rt, []string{digits + "@" + types.DefaultUserServer}); err != nil {
+		m.logSend(ctx, rt, SendEntry{Chat: digits + "@" + types.DefaultUserServer, Kind: out.Kind, Status: "blocked", Error: "opt-out"})
+		return Sent{}, err
+	}
 	if err := m.checkWindow(ctx, rt, digits); err != nil {
 		return Sent{}, err
 	}
@@ -775,9 +788,22 @@ func (m *Manager) cloudValue(rt *runtime, v cloud.Value) {
 			rt.unread.add(chat, unreadMsg{id: types.MessageID(msg.ID), at: at})
 		}
 		m.emit(rt, "message.received", data)
+		if k, _ := data["type"].(string); k == "text" {
+			text, _ := data["text"].(string)
+			from := msg.From
+			go m.stopWord(rt, chat, "", text, func(ctx context.Context, answer string) error {
+				_, err := m.cloudSend(ctx, rt, from, map[string]any{"type": "text", "text": map[string]any{"body": answer}}, true, false)
+				return err
+			})
+		}
 	}
 	for _, st := range v.Statuses {
 		if data := cloudStatusData(st); data != nil {
+			errText := ""
+			if errs, ok := data["errors"].([]CloudErrorInfo); ok && len(errs) > 0 {
+				errText = fmt.Sprintf("%d: %s", errs[0].Code, errs[0].Message)
+			}
+			m.updateSends(rt, []string{st.ID}, st.Status, errText)
 			m.emit(rt, "message.status", data)
 		}
 	}

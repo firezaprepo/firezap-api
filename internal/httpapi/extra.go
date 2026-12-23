@@ -193,8 +193,13 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 // putSettings changes only the fields sent: {"rejectCalls": true} keeps the current message.
 func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		RejectCalls       *bool   `json:"rejectCalls"`
-		RejectCallMessage *string `json:"rejectCallMessage"`
+		RejectCalls       *bool     `json:"rejectCalls"`
+		RejectCallMessage *string   `json:"rejectCallMessage"`
+		OptOut            *bool     `json:"optOut"`
+		OptOutWords       *[]string `json:"optOutWords"`
+		OptOutReply       *string   `json:"optOutReply"`
+		OptInWords        *[]string `json:"optInWords"`
+		OptInReply        *string   `json:"optInReply"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -209,6 +214,21 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.RejectCallMessage != nil {
 		cur.RejectCallMessage = *body.RejectCallMessage
+	}
+	if body.OptOut != nil {
+		cur.OptOut = *body.OptOut
+	}
+	if body.OptOutWords != nil {
+		cur.OptOutWords = *body.OptOutWords
+	}
+	if body.OptOutReply != nil {
+		cur.OptOutReply = *body.OptOutReply
+	}
+	if body.OptInWords != nil {
+		cur.OptInWords = *body.OptInWords
+	}
+	if body.OptInReply != nil {
+		cur.OptInReply = *body.OptInReply
 	}
 	st, err := s.manager.SetSettings(r.Context(), r.PathValue("id"), cur)
 	if err != nil {

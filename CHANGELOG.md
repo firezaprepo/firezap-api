@@ -5,6 +5,24 @@ while the version is 0.x, a minor version may change the API. Each version is a 
 (`vX.Y.Z`), a [GitHub release](https://github.com/firezaprepo/firezap-api/releases) and a Docker
 image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
+## [Unreleased]
+
+### Added
+- Opt-out list per instance. While a contact is on it, every new message to them (text, media,
+  contact cards, templates, buttons, lists) answers `409` and nothing is sent; reactions, edits,
+  deletions and groups are not affected. Brazilian mobile numbers match with and without the ninth
+  digit, and a phone number and its LID count as one person. `GET`/`POST
+  /instances/{id}/optouts` and `DELETE /instances/{id}/optouts/{chat}` manage it; every change
+  sends an `optout.update` event.
+- Stop words: with the new `optOut` setting, a contact who sends a stop word alone (`parar`,
+  `sair`, `stop`… by default; `optOutWords`) joins the list and an opt-in word (`voltar`, `start`;
+  `optInWords`) takes them off, with optional confirmations (`optOutReply`, `optInReply`).
+- Send log: `GET /instances/{id}/sends` lists every message the API sent (who, when, kind,
+  `sent`/`delivered`/`read`/`played`/`failed`/`blocked`, the error), never the content, kept
+  `SEND_LOG_DAYS` days (default 30; `0` turns it off). Automatic replies are marked `auto`.
+- Dashboard: an Opt-out section (stop words and the list, with add and remove) and a Send log
+  with status and number filters.
+
 ## [0.10.1] - 2026-12-23
 
 ### Added

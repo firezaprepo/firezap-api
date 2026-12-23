@@ -68,6 +68,9 @@ type Config struct {
 	// CloudGraphVersion is the Graph API version used by instances in Cloud API mode that do not
 	// set their own.
 	CloudGraphVersion string
+
+	// SendLogDays is how many days the send log is kept (0 turns it off).
+	SendLogDays int
 }
 
 // maxScheduleDays bounds the schedules: a year of daily values is far more than anyone needs.
@@ -169,6 +172,7 @@ func load(getenv func(string) string) (Config, error) {
 	cfg.SendMaxPerMinute = intIn("SEND_MAX_PER_MINUTE", "30", 0, 1000)
 	cfg.SendMaxPerHour = intIn("SEND_MAX_PER_HOUR", "600", 0, 100000)
 	cfg.SendQueueMax = intIn("SEND_QUEUE_MAX", "50", 1, 10000)
+	cfg.SendLogDays = intIn("SEND_LOG_DAYS", "30", 0, 365)
 
 	mediaMB, err := strconv.Atoi(get("MEDIA_MAX_MB", "16"))
 	if err != nil || mediaMB < 1 || mediaMB > 100 {

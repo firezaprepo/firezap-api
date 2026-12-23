@@ -35,7 +35,7 @@ func (m *Manager) GetSettings(id string) (Settings, error) {
 	}
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	return rt.rec.Settings, nil
+	return withDefaultWords(rt.rec.Settings), nil
 }
 
 // SetSettings changes the per-instance options.
@@ -43,6 +43,9 @@ func (m *Manager) SetSettings(ctx context.Context, id string, s Settings) (Setti
 	s.RejectCallMessage = strings.TrimSpace(s.RejectCallMessage)
 	if utf8.RuneCountInString(s.RejectCallMessage) > maxRejectMessage {
 		return Settings{}, fmt.Errorf("%w: rejectCallMessage is too long (max %d characters)", ErrInvalidCall, maxRejectMessage)
+	}
+	if err := cleanOptSettings(&s); err != nil {
+		return Settings{}, err
 	}
 	rt, err := m.get(id)
 	if err != nil {
@@ -54,7 +57,7 @@ func (m *Manager) SetSettings(ctx context.Context, id string, s Settings) (Setti
 	rt.mu.Lock()
 	rt.rec.Settings = s
 	rt.mu.Unlock()
-	return s, nil
+	return withDefaultWords(s), nil
 }
 
 // RejectCall declines an incoming call. from is "from" of the call.update event; it may be left
@@ -228,7 +231,7 @@ func (m *Manager) autoReject(rt *runtime, meta types.BasicCallMeta, message stri
 	}
 	// The caller reached out first: answering them is not a first contact.
 	m.markChats(rt, chatForms(ctx, cli, to)...)
-	if _, err := m.paced(ctx, rt, cli, to, &waE2E.Message{Conversation: proto.String(message)}); err != nil {
+	if _, err := m.paced(autoSend(ctx), rt, cli, to, &waE2E.Message{Conversation: proto.String(message)}); err != nil {
 		m.log.Warn("calls: message after rejection not sent", "instance", rt.rec.ID, "error", err)
 	}
 }

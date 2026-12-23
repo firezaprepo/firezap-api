@@ -101,6 +101,7 @@ func run() error {
 	})
 	// Graph API calls go to Meta only, under the same address checks as webhooks.
 	manager.WithCloud(&cloud.Client{HTTP: webhook.SafeClient(time.Minute, webhook.AddressPolicy{}), Version: cfg.CloudGraphVersion})
+	manager.WithSendLog(cfg.SendLogDays)
 	if err := manager.Restore(ctx); err != nil {
 		return fmt.Errorf("restore instances: %w", err)
 	}

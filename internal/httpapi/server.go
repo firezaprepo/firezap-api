@@ -127,6 +127,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /instances/{id}/chats/{jid}/labels", s.inst(s.chatLabels))
 	mux.HandleFunc("GET /instances/{id}/settings", s.inst(s.getSettings))
 	mux.HandleFunc("PUT /instances/{id}/settings", s.inst(s.putSettings))
+	mux.HandleFunc("GET /instances/{id}/optouts", s.inst(s.listOptOuts))
+	mux.HandleFunc("POST /instances/{id}/optouts", s.inst(s.addOptOut))
+	mux.HandleFunc("DELETE /instances/{id}/optouts/{chat}", s.inst(s.removeOptOut))
+	mux.HandleFunc("GET /instances/{id}/sends", s.inst(s.listSends))
 
 	mux.HandleFunc("GET /instances/{id}/groups", s.inst(s.listGroups))
 	mux.HandleFunc("POST /instances/{id}/groups", s.inst(s.createGroup))
@@ -588,11 +592,15 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, instance.ErrExists):
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, instance.ErrNotConnected), errors.Is(err, instance.ErrAlreadyLinked),
-		errors.Is(err, instance.ErrCloudUnsupported), errors.Is(err, instance.ErrNotCloud):
+		errors.Is(err, instance.ErrCloudUnsupported), errors.Is(err, instance.ErrNotCloud),
+		errors.Is(err, instance.ErrOptedOut), errors.Is(err, instance.ErrSendLogOff):
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, instance.ErrCloudConfig), errors.Is(err, instance.ErrInvalidTemplate),
-		errors.Is(err, instance.ErrInvalidInteractive):
+		errors.Is(err, instance.ErrInvalidInteractive), errors.Is(err, instance.ErrInvalidOptOut),
+		errors.Is(err, instance.ErrInvalidSendQuery):
 		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, instance.ErrNotOptedOut):
+		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, instance.ErrOutsideWindow):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, instance.ErrInvalidRecipient), errors.Is(err, instance.ErrInvalidMedia),

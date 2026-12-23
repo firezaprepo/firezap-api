@@ -103,6 +103,10 @@ Planned for the first releases:
 - Send and manage templates (list, submit, edit, delete, review events), reply buttons and lists
 - The 24-hour window checked before sending; Meta's errors translated to HTTP status codes
 
+**Consent and records**
+- Opt-out list: contacts who send a stop word (or are added by request) are never messaged again; the API refuses with `409`
+- Send log of every message sent (who, when, what kind, delivered/read/failed), without the content
+
 **Integrations**
 - Webhooks for every event, with signature verification and an outbox: nothing is lost when the server restarts or the receiver is down, and events that give up can be sent again
 - A global webhook that receives the events of every instance, and a live event monitor (Server-Sent Events) that works even without a webhook
@@ -211,6 +215,7 @@ All settings come from environment variables (`.env`). The full list will live i
 | `SEND_NEW_CHAT_SCHEDULE` | Same, counting only first messages to private chats the number never talked to (e.g. `5,10,20,40,60,80,100`). Empty = no limit | empty |
 | `SEND_PAUSE_AFTER_FAILURES` | Failed sends in a row (WhatsApp refused, or the number is not on WhatsApp) that pause the instance's sending. `0` = never pause | `5` |
 | `SEND_PAUSE_MINUTES` | How long that pause lasts, in minutes | `15` |
+| `SEND_LOG_DAYS` | Days the send log keeps (`0` = no log) | `30` |
 | `TZ` | Time zone of the day used by the daily limits (e.g. `America/Sao_Paulo`) | `UTC` |
 | `WEBHOOK_TIMEOUT` | Webhook request timeout, in seconds | `10` |
 | `WEBHOOK_FAILED_RETENTION_HOURS` | How long events that could not be delivered are kept to be sent again (`0` = drop them) | `72` |
@@ -252,7 +257,10 @@ OpenAPI 3.1 file at `/docs/openapi.json`.
 | `POST` | `/instances/{id}/chats/presence` | Show "typing…" or "recording audio…" in a chat |
 | `POST` | `/instances/{id}/chats/read` | Mark a chat (or some messages) as read |
 | `POST` | `/instances/{id}/calls/reject` | Reject an incoming call |
-| `GET` `PUT` | `/instances/{id}/settings` | Per-instance options (automatic call rejection) |
+| `GET` `PUT` | `/instances/{id}/settings` | Per-instance options (automatic call rejection, stop words) |
+| `GET` `POST` | `/instances/{id}/optouts` | Opt-out list: read it or add a contact |
+| `DELETE` | `/instances/{id}/optouts/{chat}` | Take a contact off the opt-out list |
+| `GET` | `/instances/{id}/sends` | Send log: what was sent and what became of it |
 | `GET` `POST` | `/instances/{id}/labels` | List or create WhatsApp Business labels |
 | `PUT` `DELETE` | `/instances/{id}/labels/{labelId}` | Rename/recolor or delete a label |
 | `GET` `POST` | `/instances/{id}/labels/{labelId}/chats` | Chats with a label; label or unlabel a chat |
@@ -599,7 +607,7 @@ the installer). Sign in with the admin key. It lets you:
   default (`5511****21`), with a button to show it.
 - **One instance** — connect by QR code or pairing code, send a test, unlink; the number,
   profile name and account; generate a new API key; webhook URL, secret and failed events
-  (send them again or discard them); automatic rejection of calls; sending activity, including
+  (send them again or discard them); automatic rejection of calls; stop words and the opt-out list; the send log; sending activity, including
   today's count against the daily limits and a pause after failures.
 - **Administration** — the server address and the admin key (masked, with copy), the API
   version and what changed. No billing: the API is free.
@@ -608,8 +616,6 @@ Everything refreshes every 5 seconds. The admin key stays only in that browser t
 (`sessionStorage`) and is forgotten when the tab closes. The pages load nothing from other
 sites except the profile photos, straight from WhatsApp's picture server and only while the
 numbers are shown, and run under a strict Content-Security-Policy.
-
-Planned: a global webhook (every instance's events at one URL), MCP, recent logs.
 
 The interface is available in **English** and **Portuguese (Brazil)** — choose it in the
 dashboard or set `DEFAULT_LANGUAGE`.
@@ -658,11 +664,8 @@ emulator farms). What it includes, to protect you and your contacts:
 
 - Sending limits per instance: minimum interval, per minute and per hour (see [Sending limits](#sending-limits))
 - Daily limits that grow with the age of the link, a daily limit of first messages to strangers, and a pause after failed sends in a row
-
-Planned:
-
-- Opt-out handling: contacts who reply with a stop word are not messaged again
-- Clear logs of everything that was sent
+- An opt-out list: contacts who reply with a stop word are not messaged again (see [Opt-out and send log](https://github.com/firezaprepo/firezap-api/blob/main/internal/docsite/guides/en/14-opt-out-and-send-log.md))
+- A log of everything that was sent, kept `SEND_LOG_DAYS` days
 
 **Only message people who asked to hear from you.** You are responsible for how you use this
 software and for complying with WhatsApp's terms and with privacy laws such as the LGPD (Brazil)

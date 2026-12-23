@@ -466,11 +466,20 @@ function renderDetail(id) {
         t("rejectCalls"), st.rejectCalls ? t("yes") : t("no"),
         t("rejectCallMessage"), st.rejectCallMessage || t("none")),
         el("div", { class: "actions" }, el("button", { onclick: () => callsDialog(i) }, t("configure")))),
+      section(t("optOutSec"),
+        el("p", { class: "muted small" }, t("optOutHelp")),
+        facts(
+          t("optOutListen"), st.optOut ? t("yes") : t("no"),
+          t("optOutWords"), st.optOut ? (st.optOutWords || []).join(", ") || t("none") : t("none")),
+        el("div", { class: "actions" },
+          el("button", { onclick: () => optOutSettingsDialog(i) }, t("configure")),
+          el("button", { onclick: () => optOutsDialog(i) }, t("optOutSeeList")))),
       section(t("sending"), facts(
         t("lastMinute"), String(s.lastMinute),
         t("lastHour"), String(s.lastHour),
         t("queued"), String(s.queued),
-        t("today"), todayText(s.today))),
+        t("today"), todayText(s.today)),
+        el("div", { class: "actions" }, el("button", { onclick: () => sendsDialog(i) }, t("sendsSee")))),
       el("div", { class: "card section danger-zone" },
         el("h2", {}, t("dangerZone")),
         el("p", { class: "muted small" }, t("deleteHelp")),
@@ -1218,6 +1227,106 @@ function callsDialog(i) {
     closeDialog();
     toast(t("saved"));
   }));
+}
+
+// Opt-out: the words people send to stop receiving messages, and the list of who asked.
+function optChatText(c) {
+  c = String(c || "");
+  return c.endsWith("@s.whatsapp.net") ? shownPhone(c.split("@")[0]) : shownChat(c);
+}
+const wordLines = (v) => v.split(/\r?\n/).map((w) => w.trim()).filter(Boolean);
+
+function optOutSettingsDialog(i) {
+  const s = i.settings || {};
+  const on = el("input", { id: "f-optout", type: "checkbox" });
+  on.checked = !!s.optOut;
+  const words = el("textarea", { id: "f-optout-words", rows: "4" });
+  words.value = (s.optOutWords || []).join("\n");
+  const reply = el("textarea", { id: "f-optout-reply", rows: "2", maxlength: "1000" });
+  reply.value = s.optOutReply || "";
+  const inWords = el("textarea", { id: "f-optin-words", rows: "2" });
+  inWords.value = (s.optInWords || []).join("\n");
+  const inReply = el("textarea", { id: "f-optin-reply", rows: "2", maxlength: "1000" });
+  inReply.value = s.optInReply || "";
+  openDialog(t("optOutTitle", { id: i.id }), form([
+    el("div", { class: "check" }, on, el("label", { for: "f-optout" }, t("optOutListen"))),
+    field("f-optout-words", t("optOutWords"), words, t("optOutWordsHelp")),
+    field("f-optout-reply", t("optOutReply"), reply, t("optOutReplyHelp")),
+    field("f-optin-words", t("optInWords"), inWords, t("optInWordsHelp")),
+    field("f-optin-reply", t("optInReply"), inReply),
+  ], t("save"), async () => {
+    await api("PUT", inst(i.id) + "/settings", {
+      optOut: on.checked, optOutWords: wordLines(words.value), optOutReply: reply.value.trim(),
+      optInWords: wordLines(inWords.value), optInReply: inReply.value.trim(),
+    });
+    await refresh();
+    closeDialog();
+    toast(t("saved"));
+  }));
+}
+
+async function optOutsDialog(i) {
+  let data;
+  try { data = await api("GET", inst(i.id) + "/optouts"); } catch (e) { toast(e.message); return; }
+  const list = (data && data.optOuts) || [];
+  const remove = async (o) => {
+    if (!window.confirm(t("optOutConfirmRemove", { chat: optChatText(o.chat) }))) return;
+    try { await api("DELETE", inst(i.id) + "/optouts/" + encodeURIComponent(o.chat)); toast(t("optOutRemoved")); optOutsDialog(i); } catch (e) { toast(e.message); }
+  };
+  const chat = el("input", { id: "f-optout-chat", inputmode: "tel", required: true, autocomplete: "off" });
+  openDialog(t("optOutListTitle", { id: i.id }),
+    el("p", { class: "muted small" }, t("optOutListHelp", { n: list.length })),
+    list.length ? el("ul", { class: "failures" }, ...list.map((o) =>
+      el("li", {},
+        el("div", { class: "row tight" },
+          el("strong", { class: "grow" }, optChatText(o.chat)),
+          el("button", { class: "small-btn danger", onclick: () => remove(o) }, t("remove"))),
+        el("div", { class: "muted small" },
+          new Date(o.createdAt).toLocaleString(lang) + " · " +
+          (o.source === "keyword" ? t("optOutByWord", { word: o.word || "—" }) : t("optOutByApi")))))) : el("p", {}, t("optOutEmpty")),
+    form([field("f-optout-chat", t("optOutAdd"), chat, t("optOutAddHelp"))], t("optOutAddBtn"), async () => {
+      await api("POST", inst(i.id) + "/optouts", { chat: chat.value.trim() });
+      toast(t("optOutAdded"));
+      optOutsDialog(i);
+    }),
+    el("div", { class: "row" }, el("button", { onclick: closeDialog }, t("done"))));
+}
+
+// The send log: what the API sent and what became of it. No message content is kept.
+const SEND_STATUSES = ["sent", "delivered", "read", "played", "failed", "blocked"];
+const sendBadge = (s) => (s === "read" || s === "played" ? "connected" : s === "delivered" ? "connecting" :
+  s === "failed" || s === "blocked" ? "logged_out" : "disconnected");
+let sendsCall = 0; // only the latest request may draw the dialog
+
+async function sendsDialog(i, status = "", chat = "", before = "", shown = []) {
+  const call = ++sendsCall;
+  const q = new URLSearchParams({ limit: "50" });
+  if (status) q.set("status", status);
+  if (chat) q.set("chat", chat);
+  if (before) q.set("before", before);
+  let data;
+  try { data = await api("GET", inst(i.id) + "/sends?" + q); } catch (e) { if (call === sendsCall) toast(e.message); return; }
+  if (call !== sendsCall) return;
+  const list = shown.concat((data && data.sends) || []);
+  const filter = el("select", { "aria-label": t("sendsStatus"), onchange: () => sendsDialog(i, filter.value, number.value.trim()) },
+    el("option", { value: "" }, t("sendsAll")),
+    ...SEND_STATUSES.map((s) => el("option", { value: s, selected: s === status }, t("sendStatus_" + s))));
+  const number = el("input", { id: "f-sends-chat", inputmode: "tel", autocomplete: "off", placeholder: t("sendsNumber") });
+  number.value = chat;
+  const search = el("form", { class: "row tight" }, filter, number, el("button", { type: "submit" }, t("sendsFilter")));
+  search.addEventListener("submit", (ev) => { ev.preventDefault(); sendsDialog(i, filter.value, number.value.trim()); });
+  openDialog(t("sendsTitle", { id: i.id }), search,
+    list.length ? el("ul", { class: "failures" }, ...list.map((e) =>
+      el("li", {},
+        el("div", { class: "row tight" },
+          el("strong", { class: "grow" }, optChatText(e.chat)),
+          el("span", { class: "badge " + sendBadge(e.status) }, t("sendStatus_" + e.status))),
+        el("div", { class: "muted small" },
+          new Date(e.createdAt).toLocaleString(lang) + " · " + (e.kind || "—") + (e.source === "auto" ? " · " + t("sendsAuto") : "")),
+        e.error ? el("div", { class: "small text-bad" }, e.error) : null))) : el("p", {}, t("sendsEmpty")),
+    el("div", { class: "row" },
+      data.next ? el("button", { onclick: () => sendsDialog(i, status, chat, data.next, list) }, t("tplMore")) : null,
+      el("button", { onclick: closeDialog }, t("done"))));
 }
 
 function testDialog(i) {

@@ -24,7 +24,7 @@ The one exception is a `429` (sending limits, or WhatsApp rate limiting a group 
 | `403 Forbidden` | WhatsApp refused: this number is not allowed to do it (usually: not a group admin); a profile photo hidden by privacy settings; a [limited key](03-authentication.md) on a route or chat it may not reach; or an MCP request from another origin. | Do not retry; check permissions or use a key with more access. |
 | `404 Not Found` | The instance does not exist; a group not found (or the number is not in it); no profile photo. | Check the id. |
 | `405 Method Not Allowed` | `GET /mcp`. | Use `POST /mcp`. |
-| `409 Conflict` | The instance is not connected; the instance is already linked (on `pair`); an instance with this id already exists; WhatsApp reported a conflict with the current state. | Connect or link the instance first, or pick another id. |
+| `409 Conflict` | The instance is not connected; the instance is already linked (on `pair`); an instance with this id already exists; WhatsApp reported a conflict with the current state; the contact is on the opt-out list (nothing was sent); the send log is off (`SEND_LOG_DAYS=0`). | Connect or link the instance first, or pick another id. |
 | `410 Gone` | The media is no longer on WhatsApp's servers; the invite link was revoked. | Not recoverable: the file or link is gone. |
 | `413 Payload Too Large` | The request body is larger than 1 MB, or the file is larger than `MEDIA_MAX_MB`. | Send a smaller file. |
 | `422 Unprocessable Entity` | The phone number is not on WhatsApp (checked with and without the Brazilian ninth digit). | Remove it from your list. Repeated ones pause sending (see [Sending limits](06-sending-limits.md)). |

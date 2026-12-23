@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -35,6 +36,18 @@ type Settings struct {
 	RejectCalls bool `json:"rejectCalls"`
 	// RejectCallMessage, when set, is sent to the caller after a call is declined.
 	RejectCallMessage string `json:"rejectCallMessage"`
+	// OptOut listens for stop words: a contact who sends one of OptOutWords alone is added to
+	// the opt-out list (which always applies, whether this is on or not).
+	OptOut bool `json:"optOut"`
+	// OptOutWords and OptInWords are compared to the whole message, ignoring case, accents and
+	// punctuation. Empty means the defaults.
+	OptOutWords []string `json:"optOutWords"`
+	// OptOutReply, when set, is sent to a contact right after they opt out.
+	OptOutReply string `json:"optOutReply"`
+	// OptInWords take a contact off the opt-out list.
+	OptInWords []string `json:"optInWords"`
+	// OptInReply, when set, is sent to a contact who opted back in.
+	OptInReply string `json:"optInReply"`
 }
 
 // Store reads and writes instance records.
@@ -63,7 +76,12 @@ ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS linked_at TIMESTAMPTZ;
 UPDATE fz_instances SET linked_at = created_at WHERE device_jid IS NOT NULL AND linked_at IS NULL;
 ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS reject_calls BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS reject_call_message TEXT NOT NULL DEFAULT '';
-` + pacingSchema + outboxSchema + sentSchema + keysSchema + labelsSchema + cloudSchema
+ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS opt_out BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS opt_out_words TEXT NOT NULL DEFAULT '';
+ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS opt_out_reply TEXT NOT NULL DEFAULT '';
+ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS opt_in_words TEXT NOT NULL DEFAULT '';
+ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS opt_in_reply TEXT NOT NULL DEFAULT '';
+` + pacingSchema + outboxSchema + sentSchema + keysSchema + labelsSchema + cloudSchema + optOutSchema + sendLogSchema
 
 // Migrate creates the tables this package needs. It is safe to run on every start.
 func (s *Store) Migrate(ctx context.Context) error {
@@ -71,12 +89,15 @@ func (s *Store) Migrate(ctx context.Context) error {
 	return err
 }
 
-const columns = `id, name, api_key_hash, COALESCE(device_jid, ''), webhook_url, webhook_secret, created_at, linked_at, reject_calls, reject_call_message`
+const columns = `id, name, api_key_hash, COALESCE(device_jid, ''), webhook_url, webhook_secret, created_at, linked_at, reject_calls, reject_call_message, opt_out, opt_out_words, opt_out_reply, opt_in_words, opt_in_reply`
 
 func scan(row interface{ Scan(...any) error }) (Instance, error) {
 	var in Instance
+	var outWords, inWords string
 	err := row.Scan(&in.ID, &in.Name, &in.APIKeyHash, &in.DeviceJID, &in.WebhookURL, &in.WebhookSecret, &in.CreatedAt, &in.LinkedAt,
-		&in.Settings.RejectCalls, &in.Settings.RejectCallMessage)
+		&in.Settings.RejectCalls, &in.Settings.RejectCallMessage,
+		&in.Settings.OptOut, &outWords, &in.Settings.OptOutReply, &inWords, &in.Settings.OptInReply)
+	in.Settings.OptOutWords, in.Settings.OptInWords = splitWords(outWords), splitWords(inWords)
 	if errors.Is(err, sql.ErrNoRows) {
 		return in, ErrNotFound
 	}
@@ -157,8 +178,18 @@ func (s *Store) SetWebhook(ctx context.Context, id, url, secret string) error {
 
 // SetSettings stores the per-instance options.
 func (s *Store) SetSettings(ctx context.Context, id string, st Settings) error {
-	return s.exec(ctx, `UPDATE fz_instances SET reject_calls = $2, reject_call_message = $3 WHERE id = $1`,
-		id, st.RejectCalls, st.RejectCallMessage)
+	return s.exec(ctx, `UPDATE fz_instances SET reject_calls = $2, reject_call_message = $3,
+		opt_out = $4, opt_out_words = $5, opt_out_reply = $6, opt_in_words = $7, opt_in_reply = $8 WHERE id = $1`,
+		id, st.RejectCalls, st.RejectCallMessage,
+		st.OptOut, strings.Join(st.OptOutWords, "\n"), st.OptOutReply, strings.Join(st.OptInWords, "\n"), st.OptInReply)
+}
+
+// splitWords reads a list of words stored one per line.
+func splitWords(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
 }
 
 // Ping checks that the database answers.

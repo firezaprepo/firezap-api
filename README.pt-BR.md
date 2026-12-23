@@ -103,6 +103,10 @@ Planejados para as primeiras versões:
 - Enviar e gerenciar templates (listar, enviar para análise, editar, apagar, eventos da análise), botões de resposta e listas
 - A janela de 24 horas conferida antes do envio; erros da Meta traduzidos em códigos HTTP
 
+**Consentimento e registros**
+- Lista de descadastro: quem envia uma palavra de parada (ou é incluído por requisição) nunca mais recebe mensagem; a API recusa com `409`
+- Registro de todas as mensagens enviadas (para quem, quando, de que tipo, entregue/lida/falhou), sem o conteúdo
+
 **Integrações**
 - Webhooks para todos os eventos, com assinatura e caixa de saída: nada se perde se o servidor reiniciar ou o receptor cair, e o que desistiu pode ser reenviado
 - Webhook global que recebe os eventos de todas as instâncias, e monitor de eventos ao vivo (Server-Sent Events) que funciona mesmo sem webhook
@@ -213,6 +217,7 @@ Toda a configuração vem de variáveis de ambiente (`.env`). A lista completa v
 | `SEND_NEW_CHAT_SCHEDULE` | O mesmo, contando só a primeira mensagem para conversas privadas com quem o número nunca falou (ex.: `5,10,20,40,60,80,100`). Vazio = sem limite | vazio |
 | `SEND_PAUSE_AFTER_FAILURES` | Falhas de envio seguidas (o WhatsApp recusou, ou o número não está no WhatsApp) que pausam os envios da instância. `0` = nunca pausa | `5` |
 | `SEND_PAUSE_MINUTES` | Duração dessa pausa, em minutos | `15` |
+| `SEND_LOG_DAYS` | Dias que o registro de envios guarda (`0` = sem registro) | `30` |
 | `TZ` | Fuso do dia usado pelos limites diários (ex.: `America/Sao_Paulo`) | `UTC` |
 | `WEBHOOK_TIMEOUT` | Tempo limite do webhook, em segundos | `10` |
 | `WEBHOOK_FAILED_RETENTION_HOURS` | Por quanto tempo os eventos que não foram entregues ficam guardados para reenvio (`0` = descarta) | `72` |
@@ -254,7 +259,10 @@ em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`.
 | `POST` | `/instances/{id}/chats/presence` | Mostrar "digitando…" ou "gravando áudio…" numa conversa |
 | `POST` | `/instances/{id}/chats/read` | Marcar uma conversa (ou algumas mensagens) como lida |
 | `POST` | `/instances/{id}/calls/reject` | Recusar uma ligação recebida |
-| `GET` `PUT` | `/instances/{id}/settings` | Opções da instância (recusa automática de ligações) |
+| `GET` `PUT` | `/instances/{id}/settings` | Opções da instância (recusa automática de ligações, palavras de parada) |
+| `GET` `POST` | `/instances/{id}/optouts` | Lista de descadastro: ler ou incluir um contato |
+| `DELETE` | `/instances/{id}/optouts/{chat}` | Tirar um contato da lista de descadastro |
+| `GET` | `/instances/{id}/sends` | Registro de envios: o que foi enviado e o que aconteceu com cada mensagem |
 | `GET` `POST` | `/instances/{id}/labels` | Listar ou criar etiquetas do WhatsApp Business |
 | `PUT` `DELETE` | `/instances/{id}/labels/{labelId}` | Renomear/trocar a cor ou apagar uma etiqueta |
 | `GET` `POST` | `/instances/{id}/labels/{labelId}/chats` | Conversas com uma etiqueta; etiquetar ou tirar de uma conversa |
@@ -609,7 +617,7 @@ instalador). Entre com a chave de administrador. Ele permite:
   número — mascarado por padrão (`5511****21`), com um botão para mostrar.
 - **Uma instância** — conectar por QR code ou código de pareamento, enviar teste, desvincular;
   o número, o nome do perfil e a conta; gerar uma nova chave de API; URL, segredo e eventos com
-  falha do webhook (reenviar ou descartar); recusa automática de ligações; os envios, inclusive
+  falha do webhook (reenviar ou descartar); recusa automática de ligações; palavras de parada e a lista de descadastro; o registro de envios; os envios, inclusive
   a contagem do dia contra os limites diários e a pausa depois de falhas.
 - **Administração** — o endereço do servidor e a chave de administrador (mascarada, com copiar),
   a versão da API e o que mudou. Sem cobrança: a API é gratuita.
@@ -618,8 +626,6 @@ Tudo se atualiza a cada 5 segundos. A chave de administrador fica só naquela ab
 (`sessionStorage`) e é esquecida quando a aba fecha. As páginas não carregam nada de outros
 sites, a não ser as fotos de perfil, direto do servidor de imagens do WhatsApp e só enquanto os
 números estão à mostra, e rodam com uma Content-Security-Policy rígida.
-
-Planejado: webhook global (os eventos de todas as instâncias numa URL), MCP, logs recentes.
 
 A interface está disponível em **inglês** e **português (Brasil)** — escolha no próprio painel
 ou defina `DEFAULT_LANGUAGE`.
@@ -668,11 +674,8 @@ de emuladores). O que ele tem, para proteger você e os seus contatos:
 
 - Limites de envio por instância: intervalo mínimo, por minuto e por hora (ver [Limites de envio](#limites-de-envio))
 - Cota diária que cresce com a idade do vínculo, limite diário de primeiras mensagens para desconhecidos e pausa depois de falhas seguidas
-
-Planejado:
-
-- Opt-out: quem responde com uma palavra de parada não recebe mais mensagens
-- Registro claro de tudo o que foi enviado
+- Lista de descadastro: quem responde com uma palavra de parada não recebe mais mensagens (ver [Descadastro e registro de envios](https://github.com/firezaprepo/firezap-api/blob/main/internal/docsite/guides/pt-BR/14-opt-out-and-send-log.md))
+- Registro de tudo o que foi enviado, guardado por `SEND_LOG_DAYS` dias
 
 **Só envie mensagem para quem pediu para receber.** Você é responsável pela forma como usa este
 software e por cumprir os termos do WhatsApp e as leis de privacidade, como a LGPD.

@@ -113,6 +113,9 @@ type runtime struct {
 	labelCheck atomic.Bool // the labels were checked (and synced if needed) on this connection (labels.go)
 
 	cloud *cloudState // set in Cloud API mode (cloud.go); guarded by mu
+
+	optouts   map[string]string // opt-out list: form of a person → chat of the record (optout.go); guarded by mu
+	optLoaded bool              // optouts was read from the database; guarded by mu
 }
 
 // Manager owns every instance.
@@ -129,6 +132,10 @@ type Manager struct {
 	labels    labelStore
 	cloudDB   cloudStore
 	cloudAPI  *cloud.Client
+	optDB     optOutStore
+	sendLog   sendLogStore
+	// sendLogDays is how long the send log is kept; 0 turns it off (sendlog.go).
+	sendLogDays int
 
 	mu        sync.RWMutex
 	instances map[string]*runtime
@@ -142,7 +149,7 @@ func NewManager(st *store.Store, container *sqlstore.Container, hooks *webhook.D
 		limits: limits, daily: daily, instances: map[string]*runtime{},
 	}
 	if st != nil {
-		m.pace, m.sent, m.labels, m.cloudDB = st, st, st, st
+		m.pace, m.sent, m.labels, m.cloudDB, m.optDB, m.sendLog = st, st, st, st, st, st
 	}
 	return m
 }
@@ -189,6 +196,7 @@ func (m *Manager) Restore(ctx context.Context) error {
 	m.log.Info("instances restored", "total", len(recs))
 	m.restoreCloud(ctx)
 	go m.pruneSent()
+	go m.pruneSendLog()
 	return nil
 }
 
@@ -283,7 +291,7 @@ func (rt *runtime) linkedAt() *time.Time { return rt.linked }
 func (rt *runtime) info() Info {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	in := Info{ID: rt.rec.ID, Name: rt.rec.Name, Status: rt.status, Provider: "web", WebhookURL: rt.rec.WebhookURL, CreatedAt: rt.rec.CreatedAt, Settings: rt.rec.Settings}
+	in := Info{ID: rt.rec.ID, Name: rt.rec.Name, Status: rt.status, Provider: "web", WebhookURL: rt.rec.WebhookURL, CreatedAt: rt.rec.CreatedAt, Settings: withDefaultWords(rt.rec.Settings)}
 	if c := rt.cloud; c != nil {
 		in.Provider = "cloud"
 		in.Phone = onlyDigits(c.info.DisplayPhoneNumber)
@@ -579,6 +587,13 @@ func (m *Manager) pacedNew(ctx context.Context, rt *runtime, cli *whatsmeow.Clie
 }
 
 func (m *Manager) send(ctx context.Context, rt *runtime, cli *whatsmeow.Client, jid types.JID, msg *waE2E.Message, opener bool, extra ...whatsmeow.SendRequestExtra) (string, error) {
+	kind := Describe(msg).Kind
+	if opener {
+		if err := m.checkOptOut(ctx, rt, chatForms(ctx, cli, jid)); err != nil {
+			m.logSend(ctx, rt, SendEntry{Chat: jid.ToNonAD().String(), Kind: kind, Status: "blocked", Error: "opt-out"})
+			return "", err
+		}
+	}
 	newChat := opener && m.isNewChat(ctx, rt, cli, jid)
 	var id string
 	err := m.gate(ctx, rt, 1, newChat, func() error {
@@ -589,6 +604,12 @@ func (m *Manager) send(ctx context.Context, rt *runtime, cli *whatsmeow.Client, 
 		id = resp.ID
 		return nil
 	})
+	switch {
+	case err == nil:
+		m.logSend(ctx, rt, SendEntry{MessageID: id, Chat: jid.ToNonAD().String(), Kind: kind, Status: "sent"})
+	case errors.Is(err, ErrSendFailed):
+		m.logSend(ctx, rt, SendEntry{Chat: jid.ToNonAD().String(), Kind: kind, Status: "failed", Error: err.Error()})
+	}
 	if err == nil && opener {
 		m.markChats(rt, chatForms(ctx, cli, jid)...)
 		m.rememberSent(rt, id, jid.String()) // so it can be edited or deleted by id alone
@@ -819,6 +840,20 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 				forms = append(forms, pn)
 			}
 			m.markChats(rt, forms...)
+			if !e.Info.IsFromMe && d.Kind == "text" && d.Text != "" {
+				chat, alt := e.Info.Chat.ToNonAD().String(), ""
+				if pn, _ := data["chatPn"].(string); pn != "" && pn != chat {
+					chat, alt = pn, chat // the phone number is the record, the LID the other form
+				}
+				go m.stopWord(rt, chat, alt, d.Text, func(ctx context.Context, text string) error {
+					to, err := types.ParseJID(chat)
+					if err != nil {
+						return err
+					}
+					_, err = m.paced(ctx, rt, cli, to, &waE2E.Message{Conversation: proto.String(text)})
+					return err
+				})
+			}
 		}
 		if d.Target != "" {
 			data["target"] = d.Target
@@ -912,6 +947,13 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 			data["participantPn"] = phoneJID(ctx, lids, e.Sender, e.SenderAlt)
 		} else {
 			data["chatPn"] = phoneJID(ctx, lids, e.Chat, e.SenderAlt)
+		}
+		if !e.IsFromMe {
+			ids := make([]string, len(e.MessageIDs))
+			for n, mid := range e.MessageIDs {
+				ids[n] = string(mid)
+			}
+			m.updateSends(rt, ids, status, "")
 		}
 		m.emit(rt, "message.status", data)
 	}

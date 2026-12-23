@@ -24,7 +24,7 @@ A única exceção é a recusa pelos limites de envio, que traz também `retryAf
 | `403 Forbidden` | O WhatsApp recusou: este número não tem permissão (geralmente: não é admin do grupo); foto de perfil escondida pela privacidade; uma [chave limitada](03-authentication.md) numa rota ou chat que ela não alcança; ou requisição MCP vinda de outra origem. | Não repita; confira as permissões ou use uma chave com mais acesso. |
 | `404 Not Found` | A instância não existe; grupo não encontrado (ou o número não participa dele); sem foto de perfil. | Confira o id. |
 | `405 Method Not Allowed` | `GET /mcp`. | Use `POST /mcp`. |
-| `409 Conflict` | A instância não está conectada; a instância já está conectada a um aparelho (no `pair`); já existe uma instância com esse id; o WhatsApp acusou conflito com o estado atual. | Conecte a instância antes, ou escolha outro id. |
+| `409 Conflict` | A instância não está conectada; a instância já está conectada a um aparelho (no `pair`); já existe uma instância com esse id; o WhatsApp acusou conflito com o estado atual; o contato está na lista de descadastro (nada foi enviado); o registro de envios está desligado (`SEND_LOG_DAYS=0`). | Conecte a instância antes, ou escolha outro id. |
 | `410 Gone` | A mídia não está mais nos servidores do WhatsApp; o link de convite foi revogado. | Não tem volta: o arquivo ou o link não existe mais. |
 | `413 Payload Too Large` | O corpo da requisição passa de 1 MB, ou o arquivo passa de `MEDIA_MAX_MB`. | Mande um arquivo menor. |
 | `422 Unprocessable Entity` | O número não está no WhatsApp (testado com e sem o nono dígito). | Tire da sua lista. Vários seguidos pausam o envio (veja [Limites de envio](06-sending-limits.md)). |

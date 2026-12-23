@@ -14,6 +14,7 @@
     { id: "07-mcp", en: "MCP (AI assistants)", pt: "MCP (assistentes de IA)" },
     { id: "12-labels", en: "Labels (Business)", pt: "Etiquetas (Business)" },
     { id: "13-cloud-api", en: "Cloud API mode", pt: "Modo Cloud API" },
+    { id: "14-opt-out-and-send-log", en: "Opt-out and send log", pt: "Descadastro e registro de envios" },
     { id: "08-errors", en: "Errors", pt: "Erros" },
     { id: "09-glossary", en: "Glossary", pt: "Glossário" },
     { id: "10-changelog", en: "Changelog", pt: "Novidades" },

@@ -50,6 +50,7 @@ Cabeçalhos da requisição: `Content-Type: application/json`, `User-Agent: Fire
 | `label.chat` | Uma conversa ganhou ou perdeu uma etiqueta. |
 | `label.message` | Uma mensagem ganhou ou perdeu uma etiqueta. |
 | `template.status` | Modo Cloud API: a Meta aprovou, recusou ou pausou um template. |
+| `optout.update` | Um contato entrou na lista de descadastro (enviou uma palavra de parada, ou foi incluído por requisição) ou saiu dela. |
 
 O esquema completo de cada `data` está em **Eventos de webhook**, no menu. Um resumo:
 
@@ -156,6 +157,14 @@ Veja [Limites de envio](06-sending-limits.md).
 ```
 
 Veja [Etiquetas](12-labels.md).
+
+### optout.update
+
+```json
+{ "chat": "5511900000001@s.whatsapp.net", "chatPn": "5511900000001@s.whatsapp.net", "optedOut": true, "source": "keyword", "word": "parar" }
+```
+
+`source` é `keyword` (o contato enviou `word`) ou `api`. Veja [Descadastro e registro de envios](14-opt-out-and-send-log.md).
 
 ## Conferindo a assinatura
 
