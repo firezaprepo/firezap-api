@@ -12,6 +12,14 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.10.1 — 23/12/2026
+
+### Novidades
+
+- Painel: seção Templates nas instâncias Cloud API, para listar os templates da conta (com
+  filtro por status), enviar um novo para análise, enviar um aprovado (ele pede os valores das
+  variáveis) e apagar.
+
 ## 0.10.0 — 23/12/2026
 
 ### Novidades

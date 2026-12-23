@@ -5,7 +5,7 @@ while the version is 0.x, a minor version may change the API. Each version is a 
 (`vX.Y.Z`), a [GitHub release](https://github.com/firezaprepo/firezap-api/releases) and a Docker
 image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
-## [Unreleased]
+## [0.10.1] - 2026-12-23
 
 ### Added
 - Dashboard: a Templates section on Cloud API instances, to list the account's templates (with a
@@ -213,6 +213,7 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - `chatType` in `message.received`; `senderPn`/`chatPn` with the phone number when WhatsApp uses a
   LID; webhook address policy against SSRF.
 
+[0.10.1]: https://github.com/firezaprepo/firezap-api/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/firezaprepo/firezap-api/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/firezaprepo/firezap-api/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/firezaprepo/firezap-api/compare/v0.7.0...v0.8.0

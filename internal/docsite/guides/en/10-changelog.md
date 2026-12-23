@@ -11,6 +11,14 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.10.1 — 2026-12-23
+
+### Added
+
+- Dashboard: a Templates section on Cloud API instances, to list the account's templates (with a
+  status filter), submit a new one, send an approved one (it asks for the values of the
+  variables) and delete one.
+
 ## 0.10.0 — 2026-12-23
 
 ### Added
