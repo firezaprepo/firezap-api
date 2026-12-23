@@ -7,6 +7,8 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
 ### Added
 - Organizing chats: `GET`/`PATCH /instances/{id}/chats/{jid}` reads and changes whether a chat is
   archived, pinned or muted (forever or for `muteHours`), and marks it as unread or read on the
@@ -266,6 +268,7 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - `chatType` in `message.received`; `senderPn`/`chatPn` with the phone number when WhatsApp uses a
   LID; webhook address policy against SSRF.
 
+[0.13.0]: https://github.com/firezaprepo/firezap-api/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/firezaprepo/firezap-api/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/firezaprepo/firezap-api/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/firezaprepo/firezap-api/compare/v0.10.0...v0.10.1

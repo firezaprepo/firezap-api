@@ -721,6 +721,7 @@ ficar numa versão, instale com `--version X.Y.Z` (ou defina `FZ_VERSION` no `.e
 - [x] **v0.10** — Modo Cloud API (oficial) nos mesmos endpoints, com templates, botões de resposta e listas
 - [x] **v0.11** — Lista de descadastro com palavras de parada, e registro de envios
 - [x] **v0.12** — Localização, enquetes com evento de voto, status e perfil do próprio número
+- [x] **v0.13** — Organizar conversas (arquivar, fixar, silenciar, não lida, apagar), bloquear pessoas, privacidade
 - [ ] **v1.0** — Ajustes para produção
 
 Ideias e prioridades são discutidas nas [Issues](https://github.com/firezaprepo/firezap-api/issues).

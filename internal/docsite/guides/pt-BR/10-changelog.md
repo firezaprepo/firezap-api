@@ -12,6 +12,22 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.13.0 — 23/12/2026
+
+### Novidades
+
+- Organizar conversas: `GET`/`PATCH /instances/{id}/chats/{jid}` lê e muda se a conversa está
+  arquivada, fixada ou silenciada (para sempre ou por `muteHours`), e a marca como não lida ou
+  lida nos aparelhos do número; `DELETE /instances/{id}/chats/{jid}` a apaga (modo Web).
+- Bloqueio: `GET /instances/{id}/blocklist`, e `PUT`/`DELETE /instances/{id}/blocklist/{jid}`
+  para bloquear e desbloquear.
+- Privacidade: `GET`/`PUT /instances/{id}/privacy` (visto por último, online, foto, recado,
+  confirmação de leitura, grupos, ligações de desconhecidos).
+- Eventos `chat.update`, `blocklist.update` (um por pessoa) e `privacy.update`.
+- Ferramentas MCP `get_chat`, `update_chat`, `list_blocked` e `get_privacy`.
+- Painel: Privacidade e Bloqueados, na seção Número. Veja
+  [Conversas, bloqueio e privacidade](16-chats-blocking-privacy.md).
+
 ## 0.12.0 — 23/12/2026
 
 ### Novidades

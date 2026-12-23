@@ -11,6 +11,22 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.13.0 — 2026-12-23
+
+### Added
+
+- Organizing chats: `GET`/`PATCH /instances/{id}/chats/{jid}` reads and changes whether a chat is
+  archived, pinned or muted (forever or for `muteHours`), and marks it as unread or read on the
+  number's devices; `DELETE /instances/{id}/chats/{jid}` deletes it (Web mode).
+- Blocking: `GET /instances/{id}/blocklist`, and `PUT`/`DELETE /instances/{id}/blocklist/{jid}`
+  to block and unblock.
+- Privacy: `GET`/`PUT /instances/{id}/privacy` (last seen, online, profile photo, about, read
+  receipts, groups, unknown callers).
+- Events `chat.update`, `blocklist.update` (one per person) and `privacy.update`.
+- MCP tools `get_chat`, `update_chat`, `list_blocked` and `get_privacy`.
+- Dashboard: Privacy and Blocked, in the Number section. See
+  [Chats, blocking and privacy](16-chats-blocking-privacy.md).
+
 ## 0.12.0 — 2026-12-23
 
 ### Added
