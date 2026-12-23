@@ -64,6 +64,9 @@ button.small-btn { padding: 4px 10px; font-size: .82rem; }
 button.link { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; cursor: pointer; font: inherit; }
 button.link.text-bad { color: var(--bad); }
 form button[type=submit] { margin-top: 14px; }
+form.filter-row { margin-bottom: 8px; }
+.filter-row select, .filter-row input { width: auto; flex: 1 1 150px; }
+form.filter-row button[type=submit] { margin-top: 0; }
 
 /* Counters */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -122,7 +125,7 @@ table.selecting .col-check { display: table-cell; }
 .section h2 { margin-bottom: 8px; }
 .danger-zone { border-color: var(--bad); }
 .danger-zone h2 { color: var(--bad); }
-dl.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 12px; font-size: .9rem; }
+dl.facts { display: grid; grid-template-columns: fit-content(50%) 1fr; gap: 4px 12px; margin: 8px 0 12px; font-size: .9rem; }
 dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }

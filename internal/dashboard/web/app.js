@@ -469,8 +469,8 @@ function renderDetail(id) {
       section(t("optOutSec"),
         el("p", { class: "muted small" }, t("optOutHelp")),
         facts(
-          t("optOutListen"), st.optOut ? t("yes") : t("no"),
-          t("optOutWords"), st.optOut ? (st.optOutWords || []).join(", ") || t("none") : t("none")),
+          t("optOutListenShort"), st.optOut ? t("yes") : t("no"),
+          t("optOutWordsShort"), st.optOut ? (st.optOutWords || []).join(", ") || t("none") : t("none")),
         el("div", { class: "actions" },
           el("button", { onclick: () => optOutSettingsDialog(i) }, t("configure")),
           el("button", { onclick: () => optOutsDialog(i) }, t("optOutSeeList")))),
@@ -1280,7 +1280,7 @@ async function optOutsDialog(i) {
       el("li", {},
         el("div", { class: "row tight" },
           el("strong", { class: "grow" }, optChatText(o.chat)),
-          el("button", { class: "small-btn danger", onclick: () => remove(o) }, t("remove"))),
+          el("button", { class: "small-btn danger", onclick: () => remove(o) }, t("optOutRemoveBtn"))),
         el("div", { class: "muted small" },
           new Date(o.createdAt).toLocaleString(lang) + " · " +
           (o.source === "keyword" ? t("optOutByWord", { word: o.word || "—" }) : t("optOutByApi")))))) : el("p", {}, t("optOutEmpty")),
@@ -1313,7 +1313,7 @@ async function sendsDialog(i, status = "", chat = "", before = "", shown = []) {
     ...SEND_STATUSES.map((s) => el("option", { value: s, selected: s === status }, t("sendStatus_" + s))));
   const number = el("input", { id: "f-sends-chat", inputmode: "tel", autocomplete: "off", placeholder: t("sendsNumber") });
   number.value = chat;
-  const search = el("form", { class: "row tight" }, filter, number, el("button", { type: "submit" }, t("sendsFilter")));
+  const search = el("form", { class: "row tight filter-row" }, filter, number, el("button", { type: "submit" }, t("sendsFilter")));
   search.addEventListener("submit", (ev) => { ev.preventDefault(); sendsDialog(i, filter.value, number.value.trim()); });
   openDialog(t("sendsTitle", { id: i.id }), search,
     list.length ? el("ul", { class: "failures" }, ...list.map((e) =>
