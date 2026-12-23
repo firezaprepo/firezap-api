@@ -192,7 +192,7 @@ Traz o campo que mudou: `archived`, `pinned`, `muted` (com `mutedUntil` no silê
 { "chat": "100000000000002@lid", "chatPn": "5511900000002@s.whatsapp.net", "blocked": true }
 ```
 
-Com `reload: true` (e sem conversa), o WhatsApp só avisou que a lista mudou: leia `GET /instances/{id}/blocklist` de novo.
+Um evento por pessoa. Quando o WhatsApp só avisa que a lista mudou, a API a lê e compara com a última que viu; `reload: true` (e sem conversa) só vem quando ela não tinha com o que comparar: leia `GET /instances/{id}/blocklist` de novo.
 
 ### privacy.update
 

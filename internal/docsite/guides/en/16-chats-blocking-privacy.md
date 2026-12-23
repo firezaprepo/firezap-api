@@ -95,7 +95,7 @@ is checked before anything is sent, and the answer has all the settings as they 
 | Event | When |
 |---|---|
 | `chat.update` | A chat was archived, pinned, muted, marked as read or unread, cleared or deleted — on the phone, on another device or through the API. Carries `chat`, `chatPn` and the field that changed. |
-| `blocklist.update` | Someone was blocked or unblocked on the phone or another device: `chat`, `chatPn`, `blocked`. With `reload: true`, WhatsApp only said the list changed: read it again. |
+| `blocklist.update` | Someone was blocked or unblocked on the phone or another device: `chat`, `chatPn`, `blocked`. One event per person. WhatsApp often only says "the list changed": the API then reads the list and compares it with the last one it saw. `reload: true` (no chat) comes only when it had none to compare with: read the list again. |
 | `privacy.update` | Privacy settings changed on the phone or another device: `changed` (the names) and `settings` (all of them). |
 
 ## Limited keys

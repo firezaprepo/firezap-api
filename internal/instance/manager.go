@@ -111,6 +111,7 @@ type runtime struct {
 	calls    callBook      // recent call offers, to decline them by id (calls.go)
 
 	labelCheck atomic.Bool // the labels were checked (and synced if needed) on this connection (labels.go)
+	blocks     blockBook   // the blocklist as last seen, to tell who changed (privacy.go)
 
 	cloud *cloudState // set in Cloud API mode (cloud.go); guarded by mu
 
@@ -772,6 +773,7 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		m.handlePrivacy(rt, cli, e)
 	case *events.PairSuccess:
 		m.forgetLabels(rt.rec.ID) // a new number: the labels of the previous one do not apply
+		rt.blocks.forget()
 		if err := m.store.SetDevice(context.Background(), rt.rec.ID, e.ID.String()); err != nil {
 			m.log.Error("pair: could not save the linked device", "instance", rt.rec.ID, "error", err)
 		}
@@ -783,6 +785,7 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 	case *events.Connected:
 		m.setStatus(rt, StatusConnected)
 		m.maybeSyncLabels(rt, cli)
+		go m.primeBlocklist(rt, cli)
 	case *events.Disconnected:
 		// whatsmeow reconnects by itself; the status is updated again on Connected.
 		m.setStatus(rt, StatusDisconnected)
@@ -796,6 +799,7 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		rt.mu.Unlock()
 		_ = m.store.SetDevice(context.Background(), rt.rec.ID, "")
 		m.forgetLabels(rt.rec.ID)
+		rt.blocks.forget()
 		rt.limMu.Lock()
 		rt.linked = nil
 		rt.limMu.Unlock()

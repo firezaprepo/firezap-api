@@ -191,7 +191,7 @@ Carries the field that changed: `archived`, `pinned`, `muted` (with `mutedUntil`
 { "chat": "100000000000002@lid", "chatPn": "5511900000002@s.whatsapp.net", "blocked": true }
 ```
 
-With `reload: true` (and no chat), WhatsApp only said the list changed: read `GET /instances/{id}/blocklist` again.
+One event per person. When WhatsApp only says the list changed, the API reads it and compares it with the last one it saw; `reload: true` (and no chat) comes only when it had none to compare with: read `GET /instances/{id}/blocklist` again.
 
 ### privacy.update
 

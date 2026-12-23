@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"sync"
+	"time"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
@@ -36,14 +39,71 @@ func blockedContact(ctx context.Context, cli *whatsmeow.Client, lid, pn types.JI
 	return b
 }
 
-// Blocklist lists the people this number blocked.
-func (m *Manager) Blocklist(ctx context.Context, id string) ([]BlockedContact, error) {
-	rt, cli, err := m.connected(id)
-	if err != nil {
-		return nil, err
+// blockBook remembers the blocklist as last read, in memory. WhatsApp often only says "the list
+// changed"; comparing with this copy tells who was blocked or unblocked.
+type blockBook struct {
+	mu    sync.Mutex
+	known bool
+	list  map[string]BlockedContact // by chat (the LID)
+}
+
+// replace stores a fresh list and returns who joined and who left it since the last one.
+// known is false when there was no earlier list to compare with.
+func (b *blockBook) replace(list []BlockedContact) (added, removed []BlockedContact, known bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	known = b.known
+	added, removed = diffBlocks(b.list, list)
+	b.list = map[string]BlockedContact{}
+	for _, c := range list {
+		b.list[c.Chat] = c
 	}
+	b.known = true
+	return added, removed, known
+}
+
+// set records one change made through the API, so the notice that follows it is not news.
+func (b *blockBook) set(c BlockedContact, blocked bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.known {
+		return
+	}
+	if blocked {
+		b.list[c.Chat] = c
+	} else {
+		delete(b.list, c.Chat)
+	}
+}
+
+func (b *blockBook) forget() {
+	b.mu.Lock()
+	b.known, b.list = false, nil
+	b.mu.Unlock()
+}
+
+// diffBlocks compares two blocklists, in a stable order.
+func diffBlocks(old map[string]BlockedContact, now []BlockedContact) (added, removed []BlockedContact) {
+	seen := map[string]bool{}
+	for _, c := range now {
+		seen[c.Chat] = true
+		if _, ok := old[c.Chat]; !ok {
+			added = append(added, c)
+		}
+	}
+	for chat, c := range old {
+		if !seen[chat] {
+			removed = append(removed, c)
+		}
+	}
+	sort.Slice(removed, func(i, j int) bool { return removed[i].Chat < removed[j].Chat })
+	return added, removed
+}
+
+// fetchBlocklist reads the blocklist from WhatsApp.
+func (m *Manager) fetchBlocklist(ctx context.Context, rt *runtime, cli *whatsmeow.Client) ([]BlockedContact, error) {
 	var list *types.Blocklist
-	err = m.lookupPaced(ctx, rt, 1, func() error {
+	err := m.lookupPaced(ctx, rt, 1, func() error {
 		var e error
 		list, e = cli.GetBlocklist(ctx, "")
 		return e
@@ -57,6 +117,40 @@ func (m *Manager) Blocklist(ctx context.Context, id string) ([]BlockedContact, e
 			out = append(out, blockedContact(ctx, cli, it.LID, it.PN))
 		}
 	}
+	return out, nil
+}
+
+// primeBlocklist reads the blocklist once a connection settles, so the first change after it
+// can already be told apart.
+func (m *Manager) primeBlocklist(rt *runtime, cli *whatsmeow.Client) {
+	time.Sleep(30 * time.Second)
+	rt.mu.Lock()
+	same := rt.client == cli
+	rt.mu.Unlock()
+	if !same || !cli.IsConnected() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	list, err := m.fetchBlocklist(ctx, rt, cli)
+	if err != nil {
+		m.log.Debug("blocklist: could not read", "instance", rt.rec.ID, "error", err)
+		return
+	}
+	rt.blocks.replace(list)
+}
+
+// Blocklist lists the people this number blocked.
+func (m *Manager) Blocklist(ctx context.Context, id string) ([]BlockedContact, error) {
+	rt, cli, err := m.connected(id)
+	if err != nil {
+		return nil, err
+	}
+	out, err := m.fetchBlocklist(ctx, rt, cli)
+	if err != nil {
+		return nil, err
+	}
+	rt.blocks.replace(out)
 	return out, nil
 }
 
@@ -105,28 +199,60 @@ func (m *Manager) SetBlocked(ctx context.Context, id, chat string, blocked bool)
 			}
 		}
 	}
-	return blockedContact(ctx, cli, lid, pn), nil
+	out := blockedContact(ctx, cli, lid, pn)
+	rt.blocks.set(out, blocked)
+	return out, nil
 }
 
-// handleBlocklist reports blocks made on another device: one blocklist.update per person, or
-// one with reload: true when WhatsApp only says the list changed.
+// handleBlocklist reports blocks made on another device: one blocklist.update per person.
+// WhatsApp often only says the list changed; then the list is read again and compared with the
+// last one (reload: true when there was none to compare with).
 func (m *Manager) handleBlocklist(rt *runtime, cli *whatsmeow.Client, e *events.Blocklist) {
-	ctx := context.Background()
 	if e.Action == events.BlocklistActionModify || len(e.Changes) == 0 {
-		m.emit(rt, "blocklist.update", map[string]any{"reload": true})
+		go m.blocklistChanged(rt, cli)
 		return
 	}
+	ctx := context.Background()
 	for _, c := range e.Changes {
 		var pn types.JID
 		if c.JID.Server == types.DefaultUserServer {
 			pn = c.JID
 		}
 		b := blockedContact(ctx, cli, c.JID, pn)
-		d := map[string]any{"chat": b.Chat, "blocked": c.Action == events.BlocklistChangeActionBlock}
-		if b.ChatPn != "" {
-			d["chatPn"] = b.ChatPn
-		}
-		m.emit(rt, "blocklist.update", d)
+		blocked := c.Action == events.BlocklistChangeActionBlock
+		rt.blocks.set(b, blocked)
+		m.emitBlock(rt, b, blocked)
+	}
+}
+
+func (m *Manager) emitBlock(rt *runtime, b BlockedContact, blocked bool) {
+	d := map[string]any{"chat": b.Chat, "blocked": blocked}
+	if b.ChatPn != "" {
+		d["chatPn"] = b.ChatPn
+	}
+	m.emit(rt, "blocklist.update", d)
+}
+
+// blocklistChanged reads the list after a bare "it changed" and reports the difference.
+func (m *Manager) blocklistChanged(rt *runtime, cli *whatsmeow.Client) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	list, err := m.fetchBlocklist(ctx, rt, cli)
+	if err != nil {
+		m.log.Debug("blocklist: could not read after a change", "instance", rt.rec.ID, "error", err)
+		m.emit(rt, "blocklist.update", map[string]any{"reload": true})
+		return
+	}
+	added, removed, known := rt.blocks.replace(list)
+	if !known {
+		m.emit(rt, "blocklist.update", map[string]any{"reload": true})
+		return
+	}
+	for _, b := range added {
+		m.emitBlock(rt, b, true)
+	}
+	for _, b := range removed {
+		m.emitBlock(rt, b, false)
 	}
 }
 

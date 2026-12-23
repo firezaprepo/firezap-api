@@ -152,3 +152,24 @@ func TestCloudChatsBlockPrivacy(t *testing.T) {
 		t.Errorf("groups cannot be blocked: %v", err)
 	}
 }
+
+func TestBlockBook(t *testing.T) {
+	var b blockBook
+	a := BlockedContact{Chat: "100000000000001@lid", ChatPn: "5511900000001@s.whatsapp.net"}
+	c := BlockedContact{Chat: "100000000000002@lid"}
+	if _, _, known := b.replace([]BlockedContact{a}); known {
+		t.Error("the first list has nothing to compare with")
+	}
+	added, removed, known := b.replace([]BlockedContact{c})
+	if !known || len(added) != 1 || added[0] != c || len(removed) != 1 || removed[0] != a {
+		t.Errorf("added %v removed %v known %v", added, removed, known)
+	}
+	b.set(a, true) // blocked through the API: the notice that follows is not news
+	if added, removed, _ := b.replace([]BlockedContact{c, a}); len(added) != 0 || len(removed) != 0 {
+		t.Errorf("a change already recorded: %v %v", added, removed)
+	}
+	b.forget()
+	if _, _, known := b.replace(nil); known {
+		t.Error("forgotten on unlink")
+	}
+}

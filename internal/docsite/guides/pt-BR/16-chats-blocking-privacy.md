@@ -98,7 +98,7 @@ qualquer envio, e a resposta traz todas as configurações como ficaram.
 | Evento | Quando |
 |---|---|
 | `chat.update` | Uma conversa foi arquivada, fixada, silenciada, marcada como lida ou não lida, limpa ou apagada — no celular, em outro aparelho ou pela API. Traz `chat`, `chatPn` e o campo que mudou. |
-| `blocklist.update` | Alguém foi bloqueado ou desbloqueado no celular ou em outro aparelho: `chat`, `chatPn`, `blocked`. Com `reload: true`, o WhatsApp só avisou que a lista mudou: leia de novo. |
+| `blocklist.update` | Alguém foi bloqueado ou desbloqueado no celular ou em outro aparelho: `chat`, `chatPn`, `blocked`. Um evento por pessoa. O WhatsApp muitas vezes só avisa "a lista mudou": a API então lê a lista e compara com a última que viu. `reload: true` (sem conversa) só vem quando ela não tinha com o que comparar: leia a lista de novo. |
 | `privacy.update` | A privacidade mudou no celular ou em outro aparelho: `changed` (os nomes) e `settings` (todas). |
 
 ## Chaves limitadas

@@ -11926,7 +11926,7 @@
       },
       "BlocklistUpdateData": {
         "type": "object",
-        "description": "Someone was blocked or unblocked. With `reload: true`, WhatsApp only said the list changed: read `GET /blocklist` again.",
+        "description": "Someone was blocked or unblocked (one event per person). When WhatsApp only says the list changed, the API reads it and compares it with the last one it saw; `reload: true` (no chat) comes only when there was none to compare with: read `GET /blocklist` again.",
         "properties": {
           "chat": {
             "type": "string",
