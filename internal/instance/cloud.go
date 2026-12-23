@@ -709,6 +709,10 @@ func (m *Manager) CloudWebhook(id string, body []byte, signature string) error {
 	}
 	for _, e := range p.Entry {
 		for _, ch := range e.Changes {
+			if ch.Field == "message_template_status_update" {
+				m.templateStatus(e.ID, secret, ch.Value)
+				continue
+			}
 			if ch.Field != "messages" {
 				continue
 			}

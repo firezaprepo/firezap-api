@@ -49,10 +49,13 @@ var routeAccess = map[string]string{
 	"GET /instances/{id}/labels":                   "read",
 	"GET /instances/{id}/labels/{labelId}/chats":   "read",
 	"GET /instances/{id}/chats/{jid}/labels":       "read",
+	"GET /instances/{id}/templates":                "read",
 
 	"POST /instances/{id}/messages/text":             "send",
 	"POST /instances/{id}/messages/media":            "send",
 	"POST /instances/{id}/messages/template":         "send",
+	"POST /instances/{id}/messages/buttons":          "send",
+	"POST /instances/{id}/messages/list":             "send",
 	"POST /instances/{id}/messages/reaction":         "send",
 	"POST /instances/{id}/messages/edit":             "send",
 	"POST /instances/{id}/messages/delete":           "send",

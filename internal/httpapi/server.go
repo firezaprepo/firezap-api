@@ -149,6 +149,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /instances/{id}/cloud", s.inst(s.putCloud))
 	mux.HandleFunc("DELETE /instances/{id}/cloud", s.inst(s.deleteCloud))
 	mux.HandleFunc("POST /instances/{id}/messages/template", s.inst(s.sendTemplate))
+	mux.HandleFunc("POST /instances/{id}/messages/buttons", s.inst(s.sendButtons))
+	mux.HandleFunc("POST /instances/{id}/messages/list", s.inst(s.sendList))
+	mux.HandleFunc("GET /instances/{id}/templates", s.inst(s.listTemplates))
+	mux.HandleFunc("POST /instances/{id}/templates", s.inst(s.createTemplate))
+	mux.HandleFunc("PUT /instances/{id}/templates/{template}", s.inst(s.editTemplate))
+	mux.HandleFunc("DELETE /instances/{id}/templates/{template}", s.inst(s.deleteTemplate))
 	// Meta calls these (no API key: the GET checks the verify token, the POST the signature).
 	mux.HandleFunc("GET /cloud/{id}/webhook", s.cloudVerify)
 	mux.HandleFunc("POST /cloud/{id}/webhook", s.cloudWebhook)
@@ -584,7 +590,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, instance.ErrNotConnected), errors.Is(err, instance.ErrAlreadyLinked),
 		errors.Is(err, instance.ErrCloudUnsupported), errors.Is(err, instance.ErrNotCloud):
 		writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, instance.ErrCloudConfig), errors.Is(err, instance.ErrInvalidTemplate):
+	case errors.Is(err, instance.ErrCloudConfig), errors.Is(err, instance.ErrInvalidTemplate),
+		errors.Is(err, instance.ErrInvalidInteractive):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, instance.ErrOutsideWindow):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())

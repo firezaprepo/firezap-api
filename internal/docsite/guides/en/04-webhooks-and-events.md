@@ -48,6 +48,7 @@ Request headers: `Content-Type: application/json`, `User-Agent: FireZAP-API-Webh
 | `label.update` | A WhatsApp Business label was created, renamed, recolored or deleted. |
 | `label.chat` | A chat got or lost a label. |
 | `label.message` | A message got or lost a label. |
+| `template.status` | Cloud API mode: Meta approved, rejected or paused a template. |
 
 The full schema of each `data` is under **Webhook events** in the menu. A summary:
 

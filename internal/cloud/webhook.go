@@ -55,6 +55,13 @@ type Value struct {
 	} `json:"contacts"`
 	Messages []Message `json:"messages"`
 	Statuses []Status  `json:"statuses"`
+
+	// Field "message_template_status_update": a template was approved, rejected, paused…
+	Event                   string      `json:"event"`
+	MessageTemplateID       json.Number `json:"message_template_id"`
+	MessageTemplateName     string      `json:"message_template_name"`
+	MessageTemplateLanguage string      `json:"message_template_language"`
+	Reason                  string      `json:"reason"`
 }
 
 // Media is an attachment as the webhook describes it.

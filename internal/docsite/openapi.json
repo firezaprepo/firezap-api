@@ -5210,6 +5210,530 @@
           }
         }
       }
+    },
+    "/instances/{id}/messages/buttons": {
+      "post": {
+        "operationId": "sendButtons",
+        "tags": [
+          "Messages",
+          "Cloud API"
+        ],
+        "summary": "Send reply buttons (Cloud API)",
+        "description": "A text with up to three reply buttons. The person's choice arrives as a `message.received` of type `button_reply` with the button's `id` in `reply`. Like any free-form message, it reaches the contact only within 24 hours of their last message (otherwise `422`). Cloud API mode only: WhatsApp does not show buttons sent by linked devices (409 in Web mode).\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "x-auth": "instance",
+        "x-scope": "send",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ButtonsRequest"
+              },
+              "example": {
+                "to": "5511900000002",
+                "header": "Order #1042",
+                "text": "Can we deliver tomorrow morning?",
+                "footer": "Example Store",
+                "buttons": [
+                  {
+                    "id": "deliver-yes",
+                    "title": "Yes"
+                  },
+                  {
+                    "id": "deliver-later",
+                    "title": "Another day"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted by Meta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentMessage"
+                },
+                "example": {
+                  "id": "wamid.HBgNNTUxMTkwMDAwMDAwMhUCABEYEjAx",
+                  "to": "5511900000002@s.whatsapp.net"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CloudUnsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/CloudAPIError"
+          },
+          "429": {
+            "$ref": "#/components/responses/CloudAPIError"
+          },
+          "502": {
+            "$ref": "#/components/responses/CloudAPIError"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/messages/list": {
+      "post": {
+        "operationId": "sendList",
+        "tags": [
+          "Messages",
+          "Cloud API"
+        ],
+        "summary": "Send a list (Cloud API)",
+        "description": "A text with a button that opens a list of up to ten options, in sections. The choice arrives as a `message.received` of type `list_reply` with the row's `id` in `reply`. Like any free-form message, it reaches the contact only within 24 hours of their last message (otherwise `422`). Cloud API mode only (409 in Web mode).\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "x-auth": "instance",
+        "x-scope": "send",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListRequest"
+              },
+              "example": {
+                "to": "5511900000002",
+                "text": "Pick a time for your visit",
+                "button": "See times",
+                "sections": [
+                  {
+                    "title": "Morning",
+                    "rows": [
+                      {
+                        "id": "t09",
+                        "title": "09:00"
+                      },
+                      {
+                        "id": "t10",
+                        "title": "10:00"
+                      }
+                    ]
+                  },
+                  {
+                    "title": "Afternoon",
+                    "rows": [
+                      {
+                        "id": "t14",
+                        "title": "14:00",
+                        "description": "Last slot of the day"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted by Meta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentMessage"
+                },
+                "example": {
+                  "id": "wamid.HBgNNTUxMTkwMDAwMDAwMhUCABEYEjAx",
+                  "to": "5511900000002@s.whatsapp.net"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CloudUnsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/CloudAPIError"
+          },
+          "429": {
+            "$ref": "#/components/responses/CloudAPIError"
+          },
+          "502": {
+            "$ref": "#/components/responses/CloudAPIError"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/templates": {
+      "get": {
+        "operationId": "listTemplates",
+        "tags": [
+          "Cloud API"
+        ],
+        "summary": "List templates",
+        "description": "The message templates of the WhatsApp Business Account, 100 per page at most. The instance needs its `wabaId` (`PUT /instances/{id}/cloud`): templates belong to the WhatsApp Business Account, and the access token needs `whatsapp_business_management`.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
+        "x-auth": "instance",
+        "x-scope": "read",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter by template name."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "APPROVED, PENDING, REJECTED…"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "`next` of the previous page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Templates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateList"
+                },
+                "example": {
+                  "templates": [
+                    {
+                      "id": "1234567890123456",
+                      "name": "order_update",
+                      "language": "pt_BR",
+                      "status": "APPROVED",
+                      "category": "UTILITY",
+                      "components": [
+                        {
+                          "type": "BODY",
+                          "text": "Hi {{1}}, your order {{2}} is on the way."
+                        }
+                      ],
+                      "quality": "GREEN"
+                    }
+                  ],
+                  "next": "QVFIUjZA"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CloudUnsupported"
+          },
+          "502": {
+            "$ref": "#/components/responses/CloudAPIError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTemplate",
+        "tags": [
+          "Cloud API"
+        ],
+        "summary": "Create a template",
+        "description": "Submits a template for Meta's review. It usually starts `PENDING`; the decision arrives as a `template.status` event (subscribe the app to the `message_template_status_update` field). The instance needs its `wabaId` (`PUT /instances/{id}/cloud`): templates belong to the WhatsApp Business Account, and the access token needs `whatsapp_business_management`.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTemplateRequest"
+              },
+              "example": {
+                "name": "order_update",
+                "language": "pt_BR",
+                "category": "UTILITY",
+                "components": [
+                  {
+                    "type": "BODY",
+                    "text": "Hi {{1}}, your order {{2}} is on the way.",
+                    "example": {
+                      "body_text": [
+                        [
+                          "Ana",
+                          "#1042"
+                        ]
+                      ]
+                    }
+                  },
+                  {
+                    "type": "BUTTONS",
+                    "buttons": [
+                      {
+                        "type": "QUICK_REPLY",
+                        "text": "Track"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Submitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateInfo"
+                },
+                "example": {
+                  "id": "1234567890123457",
+                  "name": "order_update",
+                  "language": "pt_BR",
+                  "status": "PENDING",
+                  "category": "UTILITY"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CloudUnsupported"
+          },
+          "502": {
+            "$ref": "#/components/responses/CloudAPIError"
+          }
+        }
+      }
+    },
+    "/instances/{id}/templates/{template}": {
+      "put": {
+        "operationId": "editTemplate",
+        "tags": [
+          "Cloud API"
+        ],
+        "summary": "Edit a template",
+        "description": "Changes the components and/or the category of a template; `{template}` is its numeric `id`. Meta reviews it again and limits how often an approved template can be edited.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "template",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Template id."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CloudUnsupported"
+          },
+          "502": {
+            "$ref": "#/components/responses/CloudAPIError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTemplate",
+        "tags": [
+          "Cloud API"
+        ],
+        "summary": "Delete a template",
+        "description": "Deletes a template by name, in every language; with `?id=` only that language. `{template}` is the template's name. A deleted name cannot be used again for 30 days.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "template",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Template name."
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this template id (one language)."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CloudUnsupported"
+          },
+          "502": {
+            "$ref": "#/components/responses/CloudAPIError"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -5690,6 +6214,59 @@
                   "chat": "5511900000001@s.whatsapp.net",
                   "messageId": "3EB0C767D26A1D8E2F9B",
                   "labeled": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "template.status": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "template.status",
+        "operationId": "event_template_status",
+        "description": "Cloud API mode: Meta approved, rejected, paused or disabled a template. Sent to every instance whose `wabaId` is the template's account (same app). The Meta app must be subscribed to `message_template_status_update`. `data` is `TemplateStatusData`.",
+        "x-data-schema": "TemplateStatusData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "template.status"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/TemplateStatusData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "8b3e5d7f9a1c2e4f6a8b0c12",
+                "event": "template.status",
+                "instance": "my-number",
+                "timestamp": "2026-12-23T15:20:00Z",
+                "data": {
+                  "id": "1234567890123457",
+                  "name": "order_update",
+                  "language": "pt_BR",
+                  "status": "APPROVED"
                 }
               }
             }
@@ -7224,7 +7801,8 @@
           "send.paused",
           "label.update",
           "label.chat",
-          "label.message"
+          "label.message",
+          "template.status"
         ]
       },
       "Event": {
@@ -8241,6 +8819,301 @@
           },
           "retryAfter": {
             "type": "integer"
+          }
+        }
+      },
+      "InteractiveButton": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "Comes back in the reply (`reply.id`)."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Shown on the button."
+          }
+        }
+      },
+      "ButtonsRequest": {
+        "type": "object",
+        "required": [
+          "to",
+          "text",
+          "buttons"
+        ],
+        "properties": {
+          "to": {
+            "type": "string"
+          },
+          "header": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Optional title above the text."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "footer": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Optional small text below."
+          },
+          "buttons": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/InteractiveButton"
+            }
+          },
+          "replyTo": {
+            "$ref": "#/components/schemas/ReplyTo"
+          }
+        }
+      },
+      "ListRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Comes back in the reply (`reply.id`)."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 24
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 72
+          }
+        }
+      },
+      "ListSection": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 24,
+            "description": "Required when the list has more than one section."
+          },
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ListRow"
+            }
+          }
+        }
+      },
+      "ListRequest": {
+        "type": "object",
+        "required": [
+          "to",
+          "text",
+          "button",
+          "sections"
+        ],
+        "properties": {
+          "to": {
+            "type": "string"
+          },
+          "header": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "footer": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "button": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Label of the button that opens the list."
+          },
+          "sections": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "At most 10 rows in all the sections.",
+            "items": {
+              "$ref": "#/components/schemas/ListSection"
+            }
+          },
+          "replyTo": {
+            "$ref": "#/components/schemas/ReplyTo"
+          }
+        }
+      },
+      "TemplateInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "language",
+          "status",
+          "category"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1234567890123456"
+          },
+          "name": {
+            "type": "string",
+            "example": "order_update"
+          },
+          "language": {
+            "type": "string",
+            "example": "pt_BR"
+          },
+          "status": {
+            "type": "string",
+            "description": "APPROVED, PENDING, REJECTED, PAUSED, DISABLED…"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "MARKETING",
+              "UTILITY",
+              "AUTHENTICATION"
+            ]
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "As Meta returns them."
+          },
+          "quality": {
+            "type": "string",
+            "description": "GREEN, YELLOW, RED or UNKNOWN."
+          },
+          "rejectedReason": {
+            "type": "string"
+          }
+        }
+      },
+      "TemplateList": {
+        "type": "object",
+        "required": [
+          "templates"
+        ],
+        "properties": {
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateInfo"
+            }
+          },
+          "next": {
+            "type": "string",
+            "description": "Cursor of the next page: pass it as `after`. Absent on the last page."
+          }
+        }
+      },
+      "CreateTemplateRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "language",
+          "category",
+          "components"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Lowercase letters, digits and `_`."
+          },
+          "language": {
+            "type": "string",
+            "example": "pt_BR"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "MARKETING",
+              "UTILITY",
+              "AUTHENTICATION"
+            ]
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "HEADER, BODY, FOOTER and BUTTONS, exactly in the Cloud API format (variables need an `example`)."
+          },
+          "allowCategoryChange": {
+            "type": "boolean",
+            "description": "Let Meta change the category instead of rejecting the template."
+          }
+        }
+      },
+      "EditTemplateRequest": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "MARKETING",
+              "UTILITY",
+              "AUTHENTICATION"
+            ]
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "TemplateStatusData": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "description": "Meta reviewed or changed a template.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "APPROVED, REJECTED, PENDING, PAUSED, DISABLED, FLAGGED…"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, when Meta says (for example INVALID_FORMAT)."
           }
         }
       }

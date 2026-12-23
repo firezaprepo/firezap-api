@@ -49,6 +49,7 @@ Cabeçalhos da requisição: `Content-Type: application/json`, `User-Agent: Fire
 | `label.update` | Uma etiqueta do WhatsApp Business foi criada, renomeada, mudou de cor ou foi apagada. |
 | `label.chat` | Uma conversa ganhou ou perdeu uma etiqueta. |
 | `label.message` | Uma mensagem ganhou ou perdeu uma etiqueta. |
+| `template.status` | Modo Cloud API: a Meta aprovou, recusou ou pausou um template. |
 
 O esquema completo de cada `data` está em **Eventos de webhook**, no menu. Um resumo:
 

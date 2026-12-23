@@ -21,10 +21,16 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - `message.received` in Cloud API mode: `button_reply`, `list_reply` and `flow_reply` with `reply`,
   `referral` for click-to-WhatsApp ads, `media.id`. `message.status` gains `sent` and `failed`
   (with Meta's `errors`).
+- `POST /instances/{id}/messages/buttons` and `/messages/list`: reply buttons (up to three) and
+  lists (up to ten rows in sections), checked against WhatsApp's limits before sending (Cloud API
+  mode; Web mode answers `409`).
+- Template management: `GET`/`POST /instances/{id}/templates`, `PUT`/`DELETE
+  /instances/{id}/templates/{template}` list, submit, edit and delete the account's templates
+  (needs `wabaId`). Meta's review arrives as the `template.status` event.
 - Errors from Meta carry `metaCode`.
 - `provider` (`web` or `cloud`) and `cloud` in the instance.
 - `CLOUD_GRAPH_VERSION` (default `v23.0`).
-- MCP tool `send_template`.
+- MCP tools `send_template`, `send_buttons`, `send_list` and `list_templates`.
 - Dashboard: a Cloud API tab when connecting, and the callback URL and verify token to paste in
   the Meta app.
 - Documentation: a Cloud API mode guide.

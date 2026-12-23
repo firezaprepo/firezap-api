@@ -58,7 +58,8 @@ first. The answer carries what to paste in the Meta app:
 
 In the Meta app, open WhatsApp > Configuration, set the **callback URL** to `webhookUrl` and the
 **verify token** to `verifyToken`, save, and **subscribe to the `messages` field**. Without that
-subscription Meta accepts the URL and delivers nothing.
+subscription Meta accepts the URL and delivers nothing. To hear about template reviews, subscribe
+`message_template_status_update` too.
 
 `webhookUrl` comes from `PUBLIC_URL`; set it, or the URL is built from the address your request
 came to. Meta only calls `https` addresses.
@@ -109,6 +110,78 @@ A `200` means Meta accepted the message. Whether it was delivered arrives later 
 
 `POST /instances/{id}/chats/read` sends one read receipt, for the newest message: WhatsApp marks
 every earlier message of the chat with it.
+
+## Buttons and lists
+
+The Cloud API delivers interactive messages officially (linked devices do not get them, so Web
+mode answers `409`). Like any free-form message, they reach a contact only within the 24-hour
+window.
+
+**Reply buttons**, up to three:
+
+```bash
+curl -X POST https://api.example.com/instances/store/messages/buttons \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{
+    "to": "5511900000002",
+    "header": "Order #1042",
+    "text": "Can we deliver tomorrow morning?",
+    "footer": "Example Store",
+    "buttons": [{"id": "deliver-yes", "title": "Yes"}, {"id": "deliver-later", "title": "Another day"}]
+  }'
+```
+
+**A list**, a button that opens up to ten options in sections:
+
+```bash
+curl -X POST https://api.example.com/instances/store/messages/list \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{
+    "to": "5511900000002",
+    "text": "Pick a time for your visit",
+    "button": "See times",
+    "sections": [
+      {"title": "Morning", "rows": [{"id": "t09", "title": "09:00"}, {"id": "t10", "title": "10:00"}]},
+      {"title": "Afternoon", "rows": [{"id": "t14", "title": "14:00", "description": "Last slot of the day"}]}
+    ]
+  }'
+```
+
+The choice arrives as `message.received` with type `button_reply` or `list_reply`, the option's
+title in `text` and its `id` in `reply.id`. WhatsApp's limits are checked before sending (`400`
+with the field that is too long): button titles up to 20 characters, list rows up to 24 (and 72
+for the description), text up to 1024, header and footer up to 60.
+
+## Managing templates
+
+Templates belong to the WhatsApp Business Account, so the instance needs its `wabaId` (send it
+in `PUT /instances/{id}/cloud`) and the access token needs `whatsapp_business_management`.
+
+| Route | What it does |
+|---|---|
+| `GET /instances/{id}/templates` | Lists the templates, 100 per page (`?status=APPROVED`, `?name=`, `?after=` with `next`). |
+| `POST /instances/{id}/templates` | Submits a new template for review. |
+| `PUT /instances/{id}/templates/{templateId}` | Changes its components or category. |
+| `DELETE /instances/{id}/templates/{name}` | Deletes it in every language (`?id=` deletes one language). |
+
+```bash
+curl -X POST https://api.example.com/instances/store/templates \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{
+    "name": "order_update",
+    "language": "pt_BR",
+    "category": "UTILITY",
+    "components": [
+      {"type": "BODY", "text": "Hi {{1}}, your order {{2}} is on the way.", "example": {"body_text": [["Ana", "#1042"]]}},
+      {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": "Track"}]}
+    ]
+  }'
+```
+
+`components` follows Meta's format (variables need an `example`). A new template usually starts
+`PENDING`. Meta's decision arrives as a `template.status` event, as long as the app is subscribed
+to the `message_template_status_update` field, next to `messages`. Listing needs `read` access;
+creating, editing and deleting need the instance key or the admin key.
 
 ## Receiving
 

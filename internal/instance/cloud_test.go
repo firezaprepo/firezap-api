@@ -85,6 +85,7 @@ type fakeGraph struct {
 	mu       sync.Mutex
 	srv      *httptest.Server
 	payloads []map[string]any
+	calls    []string // template management requests: "METHOD path?query body"
 }
 
 func (g *fakeGraph) last() map[string]any {
@@ -120,6 +121,25 @@ func newFakeGraph(t *testing.T) *fakeGraph {
 			_, _ = io.WriteString(w, `{"contacts":[{"wa_id":"`+p["to"].(string)+`"}],"messages":[{"id":"wamid.OUT1="}]}`)
 		case r.Method == http.MethodPost && r.URL.Path == "/v23.0/111111/media":
 			_, _ = io.WriteString(w, `{"id":"444444"}`)
+		case strings.HasPrefix(r.URL.Path, "/v23.0/999999/message_templates") || r.URL.Path == "/v23.0/888888":
+			raw, _ := io.ReadAll(r.Body)
+			g.mu.Lock()
+			g.calls = append(g.calls, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery+" "+string(raw))
+			g.mu.Unlock()
+			switch r.Method {
+			case http.MethodGet:
+				_, _ = io.WriteString(w, `{"data":[{"id":"888888","name":"order_update","language":"pt_BR","status":"APPROVED","category":"UTILITY",
+					"components":[{"type":"BODY","text":"Hi {{1}}"}],"rejected_reason":"NONE","quality_score":{"score":"GREEN"}}],
+					"paging":{"cursors":{"before":"QVFI","after":"QVFIUjZA"},"next":"https://graph.example/next"}}`)
+			case http.MethodPost:
+				if r.URL.Path == "/v23.0/888888" {
+					_, _ = io.WriteString(w, `{"success":true}`)
+					return
+				}
+				_, _ = io.WriteString(w, `{"id":"888889","status":"PENDING","category":"UTILITY"}`)
+			case http.MethodDelete:
+				_, _ = io.WriteString(w, `{"success":true}`)
+			}
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = io.WriteString(w, `{"error":{"message":"Unknown path","code":100}}`)
