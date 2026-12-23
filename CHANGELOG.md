@@ -7,6 +7,8 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-23
+
 ### Security
 - A key limited to some chats now reads each chat exactly as the routes do. Before, a JID with a
   dot (`551198765432.1@s.whatsapp.net`) passed the check as the allowed number but was sent to
@@ -279,6 +281,7 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - `chatType` in `message.received`; `senderPn`/`chatPn` with the phone number when WhatsApp uses a
   LID; webhook address policy against SSRF.
 
+[0.13.1]: https://github.com/firezaprepo/firezap-api/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/firezaprepo/firezap-api/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/firezaprepo/firezap-api/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/firezaprepo/firezap-api/compare/v0.10.1...v0.11.0

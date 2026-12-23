@@ -11,6 +11,17 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.13.1 — 2026-12-23
+
+### Security
+
+- A key limited to some chats now reads each chat exactly as the routes do: a JID with a dot
+  (`551198765432.1@s.whatsapp.net`) could pass the check as an allowed number and be sent to a
+  different one.
+- A limited key no longer sees the webhook URL nor the settings in `GET /instances/{id}`.
+- `send.paused` masks the numbers in `lastError`.
+- A failed webhook delivery no longer stores nor logs the webhook URL.
+
 ## 0.13.0 — 2026-12-23
 
 ### Added

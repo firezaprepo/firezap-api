@@ -12,6 +12,17 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.13.1 — 23/12/2026
+
+### Segurança
+
+- Uma chave limitada a algumas conversas agora lê cada conversa exatamente como as rotas: um JID
+  com ponto (`551198765432.1@s.whatsapp.net`) podia passar na conferência como um número
+  permitido e ser enviado para outro.
+- Uma chave limitada não vê mais a URL do webhook nem as configurações em `GET /instances/{id}`.
+- `send.paused` mascara os números em `lastError`.
+- Uma entrega de webhook que falha não guarda nem registra mais a URL do webhook.
+
 ## 0.13.0 — 23/12/2026
 
 ### Novidades

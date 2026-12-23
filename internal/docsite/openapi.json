@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FireZAP API",
-    "version": "0.13.0",
+    "version": "0.13.1",
     "summary": "Open-source, self-hosted WhatsApp HTTP API.",
     "description": "Connect WhatsApp numbers (instances) to your own systems, as a linked device (Web mode, QR code) or through Meta's official Cloud API (Cloud API mode), behind the same routes: send and receive messages, groups, communities, channels, webhooks, a live event monitor and an MCP server. Requests and answers are JSON unless noted. Authentication: `Authorization: Bearer <key>` with the admin key (`FZ_ADMIN_KEY`) or an instance key.",
     "license": {
@@ -118,7 +118,7 @@
                 },
                 "example": {
                   "name": "FireZAP API",
-                  "version": "0.13.0",
+                  "version": "0.13.1",
                   "url": "https://api.example.com",
                   "docs": "https://api.example.com/docs/"
                 }
