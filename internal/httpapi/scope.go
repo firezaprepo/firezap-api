@@ -52,6 +52,7 @@ var routeAccess = map[string]string{
 
 	"POST /instances/{id}/messages/text":             "send",
 	"POST /instances/{id}/messages/media":            "send",
+	"POST /instances/{id}/messages/template":         "send",
 	"POST /instances/{id}/messages/reaction":         "send",
 	"POST /instances/{id}/messages/edit":             "send",
 	"POST /instances/{id}/messages/delete":           "send",

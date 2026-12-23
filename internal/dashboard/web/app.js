@@ -249,6 +249,7 @@ async function loadPhotos() {
 }
 
 function accountKind(i) {
+  if (i.provider === "cloud") return t("waCloud");
   if (!i.phone) return t("notLinked");
   return i.business ? t("waBusiness") : t("waPersonal");
 }
@@ -412,6 +413,8 @@ function renderDetail(id) {
   const linked = i.status === "connected" || !!i.phone;
   const st = i.settings || {};
   const w = i.webhook || {};
+  const cloud = i.provider === "cloud";
+  const c = i.cloud || {};
   const created = i.createdAt ? new Date(i.createdAt).toLocaleString(lang) : t("none");
 
   put(box,
@@ -431,7 +434,8 @@ function renderDetail(id) {
     el("div", { class: "sections" },
       section(t("secNumber"), facts(
         t("phone"), shownPhone(i.phone) || t("none"),
-        t("account"), i.business ? t("waBusiness") + (i.businessName ? " · " + i.businessName : "") : accountKind(i),
+        t("account"), cloud ? t("waCloud") + (i.businessName ? " · " + i.businessName : "") :
+          i.business ? t("waBusiness") + (i.businessName ? " · " + i.businessName : "") : accountKind(i),
         t("profileName"), i.profileName || t("none"),
         t("createdAt"), created)),
       section(t("secKey"),
@@ -446,10 +450,15 @@ function renderDetail(id) {
           el("button", { onclick: () => webhookDialog(i) }, t("setWebhook")),
           el("a", { class: "button-link", href: "#/events/" + encodeURIComponent(i.id) }, t("liveEvents")),
           w.failed ? el("button", { onclick: () => failuresDialog(i) }, t("whSee")) : null)),
-      section(t("labels"),
+      cloud ? section(t("secCloud"), facts(
+        t("cloudPhoneId"), el("span", { class: "mono" }, c.phoneNumberId || t("none")),
+        t("cloudQuality"), c.qualityRating || t("none"),
+        t("cloudLastError"), c.lastError ? el("span", { class: "text-bad" }, c.lastError) : t("none")),
+        el("div", { class: "actions" }, el("button", { onclick: () => cloudDialog(i) }, t("cloudSetup")))) : null,
+      cloud ? null : section(t("labels"),
         el("p", { class: "muted small" }, t("labelsHelp")),
         el("div", { class: "actions" }, el("button", { onclick: () => labelsDialog(i) }, t("seeLabels")))),
-      section(t("calls"), facts(
+      cloud ? null : section(t("calls"), facts(
         t("rejectCalls"), st.rejectCalls ? t("yes") : t("no"),
         t("rejectCallMessage"), st.rejectCallMessage || t("none")),
         el("div", { class: "actions" }, el("button", { onclick: () => callsDialog(i) }, t("configure")))),
@@ -871,19 +880,81 @@ function newKeyDialog(i) {
 }
 
 function connectDialog(i) {
+  if (i.provider === "cloud") { cloudDialog(i); return; }
   const tabQR = el("button", { type: "button", "aria-selected": "true" }, t("tabQR"));
   const tabPair = el("button", { type: "button", "aria-selected": "false" }, t("tabPair"));
+  const tabCloud = el("button", { type: "button", "aria-selected": "false" }, t("tabCloud"));
   const area = el("div");
   const select = (which) => {
     tabQR.setAttribute("aria-selected", String(which === "qr"));
     tabPair.setAttribute("aria-selected", String(which === "pair"));
+    tabCloud.setAttribute("aria-selected", String(which === "cloud"));
     stopDialogTimer();
-    if (which === "qr") showQR(i, area); else showPair(i, area);
+    if (which === "qr") showQR(i, area);
+    else if (which === "pair") showPair(i, area);
+    else area.replaceChildren(el("p", { class: "muted small" }, t("cloudHelp")), cloudForm(i, area, null));
   };
   tabQR.addEventListener("click", () => select("qr"));
   tabPair.addEventListener("click", () => select("pair"));
-  openDialog(t("connectTitle", { id: i.id }), el("div", { class: "tabs", role: "tablist" }, tabQR, tabPair), area);
+  tabCloud.addEventListener("click", () => select("cloud"));
+  openDialog(t("connectTitle", { id: i.id }), el("div", { class: "tabs", role: "tablist" }, tabQR, tabPair, tabCloud), area);
   select("qr");
+}
+
+// The Cloud API form: empty fields keep what is stored, so a new token can be sent alone.
+function cloudForm(i, area, current) {
+  const input = (id, attrs) => el("input", Object.assign({ id, autocomplete: "off", spellcheck: "false" }, attrs));
+  const phoneId = input("f-cphone", { inputmode: "numeric", required: !current, pattern: "[0-9]{5,30}" });
+  const waba = input("f-cwaba", { inputmode: "numeric", pattern: "[0-9]{5,30}" });
+  const token = input("f-ctoken", { type: "password", autocomplete: "new-password", required: !current });
+  const secret = input("f-csecret", { type: "password", autocomplete: "new-password", required: !current });
+  const version = input("f-cver", { placeholder: "v23.0", pattern: "v[0-9]{1,2}\\.[0-9]" });
+  if (current) {
+    phoneId.value = current.phoneNumberId || "";
+    waba.value = current.wabaId || "";
+    token.placeholder = secret.placeholder = t("cloudKeep");
+  }
+  return form([
+    field("f-cphone", t("cloudPhoneId"), phoneId, t("cloudPhoneIdHelp")),
+    field("f-cwaba", t("cloudWaba"), waba),
+    field("f-ctoken", t("cloudToken"), token, t("cloudTokenHelp")),
+    field("f-csecret", t("cloudSecret"), secret, t("cloudSecretHelp")),
+    field("f-cver", t("cloudVersion"), version, t("cloudVersionHelp")),
+  ], t("save"), async () => {
+    const res = await api("PUT", inst(i.id) + "/cloud", { phoneNumberId: phoneId.value.trim(), wabaId: waba.value.trim(),
+      accessToken: token.value.trim(), appSecret: secret.value.trim(), graphVersion: version.value.trim() });
+    area.replaceChildren(el("p", { class: "code" }, "✓"), el("p", {}, t("cloudSaved")), cloudHookout(res),
+      el("button", { class: "primary", onclick: closeDialog }, t("done")));
+    refresh();
+  });
+}
+
+// What to paste in the Meta app.
+function cloudHookout(cfg) {
+  return el("div", {}, el("p", { class: "notice" }, t("cloudNext")),
+    el("p", { class: "muted small" }, t("cloudCallback")), secretBox(cfg.webhookUrl || ""),
+    el("p", { class: "muted small" }, t("cloudVerifyToken")), secretBox(cfg.verifyToken || ""));
+}
+
+async function cloudDialog(i) {
+  let cfg;
+  try { cfg = await api("GET", inst(i.id) + "/cloud"); } catch (e) { toast(e.message); return; }
+  const area = el("div");
+  const status = el("p", { class: "muted small" });
+  const check = el("button", { type: "button", onclick: async () => {
+    check.disabled = true;
+    try { await api("POST", inst(i.id) + "/connect"); status.textContent = t("cloudChecked"); status.className = "text-ok small"; }
+    catch (e) { status.textContent = e.message; status.className = "error"; }
+    finally { check.disabled = false; refresh(); }
+  } }, t("cloudCheck"));
+  area.replaceChildren(
+    facts(t("phone"), cfg.displayPhoneNumber || t("none"), t("cloudVerifiedName"), cfg.verifiedName || t("none"),
+      t("cloudQuality"), cfg.qualityRating || t("none"), t("cloudLastError"), cfg.lastError || t("none")),
+    el("div", { class: "row" }, check), status,
+    cloudHookout(cfg),
+    el("h3", {}, t("cloudSetup")),
+    cloudForm(i, area, cfg));
+  openDialog(t("cloudTitle", { id: i.id }), area);
 }
 
 function connected(area) {
@@ -1009,7 +1080,7 @@ function testDialog(i) {
 }
 
 async function unlink(i) {
-  if (!window.confirm(t("confirmUnlink", { id: i.id }))) return;
+  if (!window.confirm(t(i.provider === "cloud" ? "confirmUnlinkCloud" : "confirmUnlink", { id: i.id }))) return;
   try { await api("POST", inst(i.id) + "/logout"); toast(t("unlinked")); } catch (e) { toast(e.message); }
   refresh();
 }

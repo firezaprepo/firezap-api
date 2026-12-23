@@ -37,10 +37,13 @@ type Media struct {
 	VideoNote     bool   `json:"videoNote,omitempty"` // true for a round video note
 	Width         uint32 `json:"width,omitempty"`
 	Height        uint32 `json:"height,omitempty"`
-	DirectPath    string `json:"directPath"`
-	MediaKey      []byte `json:"mediaKey"`
-	FileSHA256    []byte `json:"fileSha256"`
-	FileEncSHA256 []byte `json:"fileEncSha256"`
+	DirectPath    string `json:"directPath,omitempty"`
+	MediaKey      []byte `json:"mediaKey,omitempty"`
+	FileSHA256    []byte `json:"fileSha256,omitempty"`
+	FileEncSHA256 []byte `json:"fileEncSha256,omitempty"`
+	// ID is the media id of a file received in Cloud API mode (it replaces the four fields
+	// above, which only Web mode has).
+	ID string `json:"id,omitempty"`
 }
 
 // MediaOf returns the attachment of a message, or nil when it has none.
@@ -151,6 +154,9 @@ func (c cappedFile) Truncate(size int64) error {
 
 // DownloadMedia downloads and decrypts an attachment. The caller must Close the result.
 func (m *Manager) DownloadMedia(ctx context.Context, id string, med Media, max int64) (*MediaFile, error) {
+	if rt, ok := m.cloudRuntime(id); ok {
+		return m.cloudDownload(ctx, rt, med, max)
+	}
 	msg, err := downloadable(med)
 	if err != nil {
 		return nil, err
@@ -313,6 +319,9 @@ func buildMediaMessage(out OutgoingMedia, up whatsmeow.UploadResponse) *waE2E.Me
 
 // SendMedia uploads an attachment and sends it. It returns the WhatsApp message ID.
 func (m *Manager) SendMedia(ctx context.Context, id, to string, out OutgoingMedia) (Sent, error) {
+	if rt, ok := m.cloudRuntime(id); ok {
+		return m.cloudMedia(ctx, rt, to, out)
+	}
 	jid, err := ParseRecipient(to)
 	if err != nil {
 		return Sent{}, err

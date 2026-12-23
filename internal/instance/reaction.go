@@ -58,6 +58,9 @@ func (m *Manager) SendReaction(ctx context.Context, id string, r Reaction) (stri
 	if err := m.fillRef(ctx, id, &r.MessageRef); err != nil { // chat left out: one of ours
 		return "", err
 	}
+	if rt, ok := m.cloudRuntime(id); ok {
+		return m.cloudReaction(ctx, rt, r)
+	}
 	chat, sender, err := reactionTarget(r)
 	if err != nil {
 		return "", err

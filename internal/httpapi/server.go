@@ -145,6 +145,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /instances/{id}/communities/{jid}/groups", s.inst(s.communityLink))
 	mux.HandleFunc("GET /instances/{id}/newsletters", s.inst(s.listNewsletters))
 	mux.HandleFunc("POST /instances/{id}/media/download", s.inst(s.downloadMedia))
+	mux.HandleFunc("GET /instances/{id}/cloud", s.inst(s.getCloud))
+	mux.HandleFunc("PUT /instances/{id}/cloud", s.inst(s.putCloud))
+	mux.HandleFunc("DELETE /instances/{id}/cloud", s.inst(s.deleteCloud))
+	mux.HandleFunc("POST /instances/{id}/messages/template", s.inst(s.sendTemplate))
+	// Meta calls these (no API key: the GET checks the verify token, the POST the signature).
+	mux.HandleFunc("GET /cloud/{id}/webhook", s.cloudVerify)
+	mux.HandleFunc("POST /cloud/{id}/webhook", s.cloudWebhook)
 
 	if s.hooks != nil {
 		mux.HandleFunc("GET /webhook", s.admin(s.getGlobalWebhook))
@@ -574,8 +581,13 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "instance not found")
 	case errors.Is(err, instance.ErrExists):
 		writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, instance.ErrNotConnected), errors.Is(err, instance.ErrAlreadyLinked):
+	case errors.Is(err, instance.ErrNotConnected), errors.Is(err, instance.ErrAlreadyLinked),
+		errors.Is(err, instance.ErrCloudUnsupported), errors.Is(err, instance.ErrNotCloud):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, instance.ErrCloudConfig), errors.Is(err, instance.ErrInvalidTemplate):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, instance.ErrOutsideWindow):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, instance.ErrInvalidRecipient), errors.Is(err, instance.ErrInvalidMedia),
 		errors.Is(err, instance.ErrInvalidReaction), errors.Is(err, instance.ErrInvalidMessageRef),
 		errors.Is(err, instance.ErrInvalidGroup), errors.Is(err, instance.ErrOverLimit),
@@ -604,6 +616,7 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusGone, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		writeError(w, http.StatusGatewayTimeout, "the operation timed out: "+err.Error())
+	case s.cloudFail(w, err):
 	default:
 		if status, msg, ok := whatsappStatus(err); ok {
 			if status == http.StatusTooManyRequests {

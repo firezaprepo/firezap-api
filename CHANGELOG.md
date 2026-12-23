@@ -5,6 +5,34 @@ while the version is 0.x, a minor version may change the API. Each version is a 
 (`vX.Y.Z`), a [GitHub release](https://github.com/firezaprepo/firezap-api/releases) and a Docker
 image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
+## [Unreleased]
+
+### Added
+- Cloud API mode: an instance can use a phone number of Meta's official WhatsApp Business Platform
+  instead of a linked device, behind the same routes and events. `GET`/`PUT`/`DELETE
+  /instances/{id}/cloud` configure it (phone number ID, access token, app secret; Meta is asked
+  for the number's details first, so a wrong token is refused at once). Meta's webhooks arrive at
+  `/cloud/{id}/webhook`, checked with the app secret; one app can send all its numbers to one URL.
+  Text, media, reactions, read receipts and media download work as in Web mode; groups, labels,
+  calls, editing and the other device-only routes answer `409`.
+- `POST /instances/{id}/messages/template`: send an approved template (Cloud API mode).
+- Free-form messages to a contact known to have last written more than 24 hours ago are refused
+  with `422` instead of being accepted by Meta and failing later.
+- `message.received` in Cloud API mode: `button_reply`, `list_reply` and `flow_reply` with `reply`,
+  `referral` for click-to-WhatsApp ads, `media.id`. `message.status` gains `sent` and `failed`
+  (with Meta's `errors`).
+- Errors from Meta carry `metaCode`.
+- `provider` (`web` or `cloud`) and `cloud` in the instance.
+- `CLOUD_GRAPH_VERSION` (default `v23.0`).
+- MCP tool `send_template`.
+- Dashboard: a Cloud API tab when connecting, and the callback URL and verify token to paste in
+  the Meta app.
+- Documentation: a Cloud API mode guide.
+
+### Changed
+- In `message.received`, `media` leaves out the fields it does not have (`directPath`, `mediaKey`,
+  `fileSha256`, `fileEncSha256` are absent in Cloud API mode; Web mode always has them).
+
 ## [0.9.0] - 2026-12-22
 
 ### Added

@@ -24,6 +24,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/firezaprepo/firezap-api/internal/auth"
+	"github.com/firezaprepo/firezap-api/internal/cloud"
 	"github.com/firezaprepo/firezap-api/internal/store"
 	"github.com/firezaprepo/firezap-api/internal/webhook"
 )
@@ -53,7 +54,10 @@ type Info struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Status Status `json:"status"`
-	Phone  string `json:"phone,omitempty"`
+	// Provider is how the instance reaches WhatsApp: "web" (a linked device, QR code) or
+	// "cloud" (Meta's official Cloud API).
+	Provider string `json:"provider"`
+	Phone    string `json:"phone,omitempty"`
 	// ProfileName is the name the linked account shows on WhatsApp (its push name).
 	ProfileName string `json:"profileName,omitempty"`
 	// BusinessName is set when the linked account is a WhatsApp Business account.
@@ -66,6 +70,8 @@ type Info struct {
 	// Webhook is how many events wait for delivery and how many gave up (filled by the HTTP
 	// layer from the outbox).
 	Webhook *webhook.Counts `json:"webhook,omitempty"`
+	// Cloud is set in Cloud API mode.
+	Cloud *CloudSummary `json:"cloud,omitempty"`
 }
 
 // QRInfo is the current QR code of an instance waiting to be linked.
@@ -105,6 +111,8 @@ type runtime struct {
 	calls    callBook      // recent call offers, to decline them by id (calls.go)
 
 	labelCheck atomic.Bool // the labels were checked (and synced if needed) on this connection (labels.go)
+
+	cloud *cloudState // set in Cloud API mode (cloud.go); guarded by mu
 }
 
 // Manager owns every instance.
@@ -119,6 +127,8 @@ type Manager struct {
 	pace      pacingStore
 	sent      sentStore
 	labels    labelStore
+	cloudDB   cloudStore
+	cloudAPI  *cloud.Client
 
 	mu        sync.RWMutex
 	instances map[string]*runtime
@@ -132,7 +142,7 @@ func NewManager(st *store.Store, container *sqlstore.Container, hooks *webhook.D
 		limits: limits, daily: daily, instances: map[string]*runtime{},
 	}
 	if st != nil {
-		m.pace, m.sent, m.labels = st, st, st
+		m.pace, m.sent, m.labels, m.cloudDB = st, st, st, st
 	}
 	return m
 }
@@ -177,6 +187,7 @@ func (m *Manager) Restore(ctx context.Context) error {
 		}(rec.ID, rt.client)
 	}
 	m.log.Info("instances restored", "total", len(recs))
+	m.restoreCloud(ctx)
 	go m.pruneSent()
 	return nil
 }
@@ -272,8 +283,13 @@ func (rt *runtime) linkedAt() *time.Time { return rt.linked }
 func (rt *runtime) info() Info {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	in := Info{ID: rt.rec.ID, Name: rt.rec.Name, Status: rt.status, WebhookURL: rt.rec.WebhookURL, CreatedAt: rt.rec.CreatedAt, Settings: rt.rec.Settings}
-	if rt.client != nil && rt.client.Store.ID != nil {
+	in := Info{ID: rt.rec.ID, Name: rt.rec.Name, Status: rt.status, Provider: "web", WebhookURL: rt.rec.WebhookURL, CreatedAt: rt.rec.CreatedAt, Settings: rt.rec.Settings}
+	if c := rt.cloud; c != nil {
+		in.Provider = "cloud"
+		in.Phone = onlyDigits(c.info.DisplayPhoneNumber)
+		in.ProfileName, in.BusinessName, in.Business = c.info.VerifiedName, c.info.VerifiedName, true
+		in.Cloud = &CloudSummary{PhoneNumberID: c.cfg.PhoneNumberID, WabaID: c.cfg.WabaID, QualityRating: c.info.QualityRating, LastError: c.lastErr}
+	} else if rt.client != nil && rt.client.Store.ID != nil {
 		in.Phone = rt.client.Store.ID.User
 		in.ProfileName = rt.client.Store.PushName
 		in.BusinessName = rt.client.Store.BusinessName
@@ -296,6 +312,9 @@ func (m *Manager) Connect(id string) error {
 	rt, err := m.get(id)
 	if err != nil {
 		return err
+	}
+	if rt.isCloud() {
+		return m.checkCloud(rt) // nothing to open: check that the token still works
 	}
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
@@ -358,6 +377,9 @@ func (m *Manager) QR(id string) (QRInfo, error) {
 	}
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
+	if rt.cloud != nil {
+		return QRInfo{}, fmt.Errorf("%w: a Cloud API number has no QR code", ErrCloudUnsupported)
+	}
 	q := QRInfo{Status: rt.status}
 	if rt.status == StatusQR && rt.qr != "" {
 		q.Code, q.ExpiresAt = rt.qr, rt.qrExpires
@@ -375,6 +397,9 @@ func (m *Manager) Pair(ctx context.Context, id, phone string) (string, error) {
 	rt, err := m.get(id)
 	if err != nil {
 		return "", err
+	}
+	if rt.isCloud() {
+		return "", fmt.Errorf("%w: a Cloud API number has no pairing code", ErrCloudUnsupported)
 	}
 	rt.mu.Lock()
 	linked := rt.client != nil && rt.client.Store.ID != nil
@@ -410,6 +435,9 @@ func (m *Manager) Logout(ctx context.Context, id string) error {
 	rt, err := m.get(id)
 	if err != nil {
 		return err
+	}
+	if rt.isCloud() {
+		return m.RemoveCloud(ctx, id) // the Cloud API number stops being used by this instance
 	}
 	rt.mu.Lock()
 	cli := rt.client
@@ -484,6 +512,9 @@ func (m *Manager) SetWebhook(ctx context.Context, id, url, secret string) (strin
 // members, and returns the WhatsApp message ID. It goes through the instance's send queue and
 // limits.
 func (m *Manager) SendText(ctx context.Context, id, to, text string, quote *Quote, mentions Mentions) (Sent, error) {
+	if rt, ok := m.cloudRuntime(id); ok {
+		return m.cloudText(ctx, rt, to, text, quote, mentions)
+	}
 	jid, err := ParseRecipient(to)
 	if err != nil {
 		return Sent{}, err
@@ -520,8 +551,11 @@ func (m *Manager) connected(id string) (*runtime, *whatsmeow.Client, error) {
 		return nil, nil, err
 	}
 	rt.mu.Lock()
-	cli := rt.client
+	cli, isCloud := rt.client, rt.cloud != nil
 	rt.mu.Unlock()
+	if isCloud {
+		return nil, nil, ErrCloudUnsupported // everything that needs a linked device
+	}
 	if cli == nil || !cli.IsConnected() || !cli.IsLoggedIn() {
 		return nil, nil, ErrNotConnected
 	}
@@ -699,6 +733,9 @@ func lidsOf(cli *whatsmeow.Client) lidLookup {
 }
 
 func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
+	if rt.isCloud() {
+		return // a device client left from before the instance moved to the Cloud API
+	}
 	switch e := evt.(type) {
 	case *events.CallOffer, *events.CallOfferNotice, *events.CallAccept, *events.CallReject, *events.CallTerminate:
 		m.handleCall(rt, evt)

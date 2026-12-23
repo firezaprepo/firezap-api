@@ -24,6 +24,7 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 	_ "time/tzdata"
 
+	"github.com/firezaprepo/firezap-api/internal/cloud"
 	"github.com/firezaprepo/firezap-api/internal/config"
 	"github.com/firezaprepo/firezap-api/internal/dashboard"
 	"github.com/firezaprepo/firezap-api/internal/httpapi"
@@ -98,6 +99,8 @@ func run() error {
 		PauseAfter:      cfg.SendBreakerThreshold,
 		PauseFor:        cfg.SendBreakerCooldown,
 	})
+	// Graph API calls go to Meta only, under the same address checks as webhooks.
+	manager.WithCloud(&cloud.Client{HTTP: webhook.SafeClient(time.Minute, webhook.AddressPolicy{}), Version: cfg.CloudGraphVersion})
 	if err := manager.Restore(ctx); err != nil {
 		return fmt.Errorf("restore instances: %w", err)
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -63,6 +64,10 @@ type Config struct {
 	// starts. After a reboot the database container may come up after the API; without the
 	// wait the API would exit and depend on the restart policy to try again.
 	DBConnectTimeout time.Duration
+
+	// CloudGraphVersion is the Graph API version used by instances in Cloud API mode that do not
+	// set their own.
+	CloudGraphVersion string
 }
 
 // maxScheduleDays bounds the schedules: a year of daily values is far more than anyone needs.
@@ -93,6 +98,8 @@ func parseSchedule(key, raw string) ([]int, error) {
 	return out, nil
 }
 
+var graphVersionRe = regexp.MustCompile(`^v[0-9]{1,2}\.[0-9]$`)
+
 // minAdminKeyLength guards against weak admin keys: the admin key controls every instance.
 const minAdminKeyLength = 24
 
@@ -117,6 +124,8 @@ func load(getenv func(string) string) (Config, error) {
 		DefaultLanguage: get("DEFAULT_LANGUAGE", "en"),
 		LogLevel:        strings.ToLower(get("LOG_LEVEL", "info")),
 		DeviceName:      get("DEVICE_NAME", "FireZAP"),
+		// Kept in step with cloud.DefaultVersion (config does not import the cloud package).
+		CloudGraphVersion: get("CLOUD_GRAPH_VERSION", "v23.0"),
 	}
 	if r := []rune(cfg.DeviceName); len(r) > 50 {
 		cfg.DeviceName = string(r[:50])
@@ -184,6 +193,10 @@ func load(getenv func(string) string) (Config, error) {
 	case "false", "0", "no":
 	default:
 		errs = append(errs, errors.New("WEBHOOK_ALLOW_PRIVATE must be true or false"))
+	}
+
+	if !graphVersionRe.MatchString(cfg.CloudGraphVersion) {
+		errs = append(errs, errors.New("CLOUD_GRAPH_VERSION must look like v23.0"))
 	}
 
 	switch cfg.DefaultLanguage {

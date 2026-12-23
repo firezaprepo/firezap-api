@@ -4,7 +4,7 @@
     "title": "FireZAP API",
     "version": "0.9.0",
     "summary": "Open-source, self-hosted WhatsApp HTTP API.",
-    "description": "Connect WhatsApp numbers (instances) to your own systems: send and receive messages, groups, communities, channels, webhooks, a live event monitor and an MCP server. Requests and answers are JSON unless noted. Authentication: `Authorization: Bearer <key>` with the admin key (`FZ_ADMIN_KEY`) or an instance key.",
+    "description": "Connect WhatsApp numbers (instances) to your own systems, as a linked device (Web mode, QR code) or through Meta's official Cloud API (Cloud API mode), behind the same routes: send and receive messages, groups, communities, channels, webhooks, a live event monitor and an MCP server. Requests and answers are JSON unless noted. Authentication: `Authorization: Bearer <key>` with the admin key (`FZ_ADMIN_KEY`) or an instance key.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -28,6 +28,10 @@
     {
       "name": "Connection",
       "description": "Link a number by QR code or pairing code, see its status, unlink it."
+    },
+    {
+      "name": "Cloud API",
+      "description": "Use a phone number of Meta's official WhatsApp Business Platform instead of a linked device. The message routes stay the same; templates are Cloud API only, and what the Cloud API does not offer (groups, labels, calls, editing, presence, photos) answers 409."
     },
     {
       "name": "Webhooks & events",
@@ -725,7 +729,7 @@
           "Connection"
         ],
         "summary": "Unlink the number",
-        "description": "Unlinks the number from the instance (it disappears from Linked devices on the phone). The instance stays; a new QR code or pairing code is needed to use it again.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "description": "Unlinks the number from the instance (it disappears from Linked devices on the phone). The instance stays; a new QR code or pairing code is needed to use it again.\n\n**Cloud API mode:** removes the Cloud API configuration (like `DELETE /instances/{id}/cloud`): the instance goes back to Web mode, unlinked.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "security": [
           {
@@ -1473,7 +1477,7 @@
           "Messages"
         ],
         "summary": "Send a text message",
-        "description": "Sends a text to a person, group or channel (channels: only owners and admins can post). Phone numbers are checked with WhatsApp first; Brazilian mobile numbers are tried with and without the ninth digit and the answer's `to` is where the message really went. Goes through the instance's send queue and limits; a first message to a private chat the number never talked to also counts against `SEND_NEW_CHAT_SCHEDULE`.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "description": "Sends a text to a person, group or channel (channels: only owners and admins can post). Phone numbers are checked with WhatsApp first; Brazilian mobile numbers are tried with and without the ninth digit and the answer's `to` is where the message really went. Goes through the instance's send queue and limits; a first message to a private chat the number never talked to also counts against `SEND_NEW_CHAT_SCHEDULE`.\n\n**Cloud API mode:** phone numbers only (no groups, channels or LIDs). Free-form messages reach a contact only within 24 hours of their last message; outside it the API answers 422 and only a template (`POST /instances/{id}/messages/template`) can be delivered.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -1555,7 +1559,7 @@
           "Messages"
         ],
         "summary": "Send image, video, audio, document or sticker",
-        "description": "Uploads a file to WhatsApp and sends it. The file comes from `url` (downloaded by the server, same address rules as webhooks) or `base64`, up to `MEDIA_MAX_MB`. Wrong formats are refused instead of arriving broken on the phone (see `type`).\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "description": "Uploads a file to WhatsApp and sends it. The file comes from `url` (downloaded by the server, same address rules as webhooks) or `base64`, up to `MEDIA_MAX_MB`. Wrong formats are refused instead of arriving broken on the phone (see `type`).\n\n**Cloud API mode:** phone numbers only (no groups, channels or LIDs). Free-form messages reach a contact only within 24 hours of their last message; outside it the API answers 422 and only a template (`POST /instances/{id}/messages/template`) can be delivered. Stickers must be WebP; mentions are refused.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -1730,7 +1734,7 @@
           "Messages"
         ],
         "summary": "React to a message",
-        "description": "Reacts with one emoji, or removes this number's reaction (empty `emoji`). Use the values of `message.received`: `chat`, `id` as `messageId`, `fromMe`, and `sender` as `participant` for someone else's message in a group.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "description": "Reacts with one emoji, or removes this number's reaction (empty `emoji`). Use the values of `message.received`: `chat`, `id` as `messageId`, `fromMe`, and `sender` as `participant` for someone else's message in a group.\n\n**Cloud API mode:** phone numbers only (no groups, channels or LIDs). Free-form messages reach a contact only within 24 hours of their last message; outside it the API answers 422 and only a template (`POST /instances/{id}/messages/template`) can be delivered.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -2242,7 +2246,7 @@
           "Contacts & chats"
         ],
         "summary": "Mark as read",
-        "description": "Sends read receipts (blue ticks): for every message received in the chat since it was last read, or for the given `messageIds`. Not a message: does not count in the sending limits. Returns how many messages were marked (0 when there was nothing to mark).\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "description": "Sends read receipts (blue ticks): for every message received in the chat since it was last read, or for the given `messageIds`. Not a message: does not count in the sending limits. Returns how many messages were marked (0 when there was nothing to mark).\n\n**Cloud API mode:** one read receipt is sent, for the newest message: WhatsApp marks every earlier message of the chat with it.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
         "x-auth": "instance",
         "security": [
           {
@@ -3754,7 +3758,7 @@
           "Media"
         ],
         "summary": "Download a received file",
-        "description": "Send the `media` object of `message.received` back unchanged; the answer is the decrypted file with its `Content-Type` (and `Content-Disposition` when it has a file name). WhatsApp keeps media for a limited time: an old file answers 410, so download what you need when it arrives.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
+        "description": "Send the `media` object of `message.received` back unchanged; the answer is the decrypted file with its `Content-Type` (and `Content-Disposition` when it has a file name). WhatsApp keeps media for a limited time: an old file answers 410, so download what you need when it arrives.\n\n**Cloud API mode:** the `media` object carries an `id` instead of `directPath` and the keys; send it back the same way.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -4796,6 +4800,416 @@
           }
         }
       }
+    },
+    "/instances/{id}/cloud": {
+      "get": {
+        "operationId": "getCloudConfig",
+        "tags": [
+          "Cloud API"
+        ],
+        "summary": "Cloud API configuration",
+        "description": "The Cloud API configuration of the instance, with the callback URL and verify token to paste in the Meta app. The access token and the app secret are never shown, only whether they are set.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudConfig"
+                },
+                "example": {
+                  "phoneNumberId": "106540352242922",
+                  "graphVersion": "v23.0",
+                  "displayPhoneNumber": "+55 11 90000-0001",
+                  "verifiedName": "Example Store",
+                  "qualityRating": "GREEN",
+                  "accessTokenSet": true,
+                  "appSecretSet": true,
+                  "verifyToken": "q2Zx0b8N1d5mH3kT7vR9sW4yA6cE",
+                  "webhookPath": "/cloud/my-number/webhook",
+                  "webhookUrl": "https://api.example.com/cloud/my-number/webhook",
+                  "checkedAt": "2026-12-23T12:00:00Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CloudUnsupported"
+          }
+        }
+      },
+      "put": {
+        "operationId": "configureCloud",
+        "tags": [
+          "Cloud API"
+        ],
+        "summary": "Use a Cloud API number",
+        "description": "Puts the instance in Cloud API mode, or changes its configuration. Meta is asked for the number's details first, so a wrong id or token is refused here (400). An instance in Web mode must not have a linked number: log it out first (409). The API key and the webhook of the instance stay the same.\n\nThen, in the Meta app (WhatsApp > Configuration), set the callback URL to `webhookUrl` and the verify token to `verifyToken`, and subscribe to the `messages` field.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloudSetupRequest"
+              },
+              "example": {
+                "phoneNumberId": "106540352242922",
+                "wabaId": "102290129340398",
+                "accessToken": "EAAG…",
+                "appSecret": "0123456789abcdef0123456789abcdef"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Configured; the instance is connected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudConfig"
+                },
+                "example": {
+                  "phoneNumberId": "106540352242922",
+                  "graphVersion": "v23.0",
+                  "displayPhoneNumber": "+55 11 90000-0001",
+                  "verifiedName": "Example Store",
+                  "qualityRating": "GREEN",
+                  "accessTokenSet": true,
+                  "appSecretSet": true,
+                  "verifyToken": "q2Zx0b8N1d5mH3kT7vR9sW4yA6cE",
+                  "webhookPath": "/cloud/my-number/webhook",
+                  "webhookUrl": "https://api.example.com/cloud/my-number/webhook",
+                  "checkedAt": "2026-12-23T12:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The instance has a linked number (Web mode): log it out first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeCloud",
+        "tags": [
+          "Cloud API"
+        ],
+        "summary": "Stop using the Cloud API number",
+        "description": "Removes the Cloud API configuration: the instance goes back to Web mode, unlinked. Nothing changes on Meta's side.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "x-scope": "manage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CloudUnsupported"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/instances/{id}/messages/template": {
+      "post": {
+        "operationId": "sendTemplate",
+        "tags": [
+          "Messages",
+          "Cloud API"
+        ],
+        "summary": "Send a template (Cloud API)",
+        "description": "Sends a message template approved in WhatsApp Manager. Templates are the only messages the Cloud API delivers to a contact who has not written in the last 24 hours. Cloud API mode only (409 in Web mode).\n\nA `200` means Meta accepted the message; delivery (or a failure) arrives later in `message.status`.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "x-auth": "instance",
+        "x-scope": "send",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateRequest"
+              },
+              "example": {
+                "to": "5511900000002",
+                "name": "order_update",
+                "language": "pt_BR",
+                "components": [
+                  {
+                    "type": "body",
+                    "parameters": [
+                      {
+                        "type": "text",
+                        "text": "Ana"
+                      },
+                      {
+                        "type": "text",
+                        "text": "#1042"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted by Meta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentMessage"
+                },
+                "example": {
+                  "id": "wamid.HBgNNTUxMTkwMDAwMDAwMhUCABEYEjAx",
+                  "to": "5511900000002@s.whatsapp.net"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CloudUnsupported"
+          },
+          "422": {
+            "$ref": "#/components/responses/CloudAPIError"
+          },
+          "429": {
+            "$ref": "#/components/responses/CloudAPIError"
+          },
+          "502": {
+            "$ref": "#/components/responses/CloudAPIError"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/cloud/{id}/webhook": {
+      "get": {
+        "operationId": "cloudWebhookVerify",
+        "tags": [
+          "Cloud API"
+        ],
+        "summary": "Webhook verification (called by Meta)",
+        "description": "Meta calls this when the callback URL is saved in the app. It answers `hub.challenge` when `hub.verify_token` is the instance's `verifyToken`.\n\n**Auth:** none (the verify token).",
+        "x-auth": "none",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Instance id."
+          },
+          {
+            "name": "hub.mode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "subscribe"
+              ]
+            }
+          },
+          {
+            "name": "hub.verify_token",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hub.challenge",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The challenge, as plain text.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong token, or no such Cloud API instance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "cloudWebhookReceive",
+        "tags": [
+          "Cloud API"
+        ],
+        "summary": "Webhook from Meta",
+        "description": "Meta sends messages and statuses here. The `X-Hub-Signature-256` header must be the HMAC-SHA256 of the body with the instance's app secret. Each change goes to the instance of its phone number among those of the same app, so one app can point all its numbers to one instance's URL. Messages become `message.received` and statuses `message.status`, the same events as in Web mode.\n\n**Auth:** none (the signature).",
+        "x-auth": "none",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Instance id."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Meta's webhook payload (object `whatsapp_business_account`)."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Received.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong signature, or no such Cloud API instance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body larger than 4 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -5481,7 +5895,8 @@
           "business",
           "createdAt",
           "sending",
-          "settings"
+          "settings",
+          "provider"
         ],
         "description": "An instance is one WhatsApp number connected to the server.",
         "properties": {
@@ -5531,6 +5946,17 @@
           },
           "webhook": {
             "$ref": "#/components/schemas/WebhookCounts"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "web",
+              "cloud"
+            ],
+            "description": "`web`: a linked device (QR code or pairing code). `cloud`: a phone number of Meta's Cloud API (see `PUT /instances/{id}/cloud`)."
+          },
+          "cloud": {
+            "$ref": "#/components/schemas/CloudSummary"
           }
         }
       },
@@ -6640,13 +7066,9 @@
       "Media": {
         "type": "object",
         "required": [
-          "kind",
-          "directPath",
-          "mediaKey",
-          "fileSha256",
-          "fileEncSha256"
+          "kind"
         ],
-        "description": "Attachment of a received message, as sent in `message.received`. The API keeps no copy: send this object back unchanged to `POST /instances/{id}/media/download` to get the file. Binary fields are base64.",
+        "description": "Attachment of a received message, as sent in `message.received`. The API keeps no copy: send this object back unchanged to `POST /instances/{id}/media/download` to get the file. In Web mode it carries `directPath` and the keys (binary fields are base64); in Cloud API mode it carries `id`.",
         "properties": {
           "kind": {
             "type": "string",
@@ -6700,6 +7122,11 @@
           "fileEncSha256": {
             "type": "string",
             "contentEncoding": "base64"
+          },
+          "id": {
+            "type": "string",
+            "description": "Cloud API mode: the media id given by Meta.",
+            "example": "1234567890123456"
           }
         }
       },
@@ -6928,9 +7355,12 @@
               "group_invite",
               "revoke",
               "edit",
+              "button_reply",
+              "list_reply",
+              "flow_reply",
               "other"
             ],
-            "description": "`revoke`: a message was deleted for everyone; `edit`: a message was edited; `reaction`: emoji in `text` (empty when removed). For these three, `target` is the affected message."
+            "description": "`revoke`: a message was deleted for everyone; `edit`: a message was edited; `reaction`: emoji in `text` (empty when removed). For these three, `target` is the affected message. Cloud API mode adds `button_reply` (a template quick reply or a reply button), `list_reply` and `flow_reply`, with the choice in `reply`."
           },
           "text": {
             "type": "string",
@@ -6962,6 +7392,23 @@
           "rawType": {
             "type": "string",
             "description": "`other` only: the WhatsApp message field name, so nothing is silently lost."
+          },
+          "reply": {
+            "type": "object",
+            "description": "Cloud API mode: the button or list item chosen (`id`, `title`, `description`), or a WhatsApp Flow answer (`name`, `response` as a JSON string).",
+            "additionalProperties": true
+          },
+          "referral": {
+            "type": "object",
+            "description": "Cloud API mode: the ad or post the person came from (click-to-WhatsApp), exactly as Meta sends it.",
+            "additionalProperties": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CloudErrorInfo"
+            },
+            "description": "Cloud API mode: Meta's errors for a message it could not read (type `other`)."
           }
         }
       },
@@ -6988,11 +7435,13 @@
           "status": {
             "type": "string",
             "enum": [
+              "sent",
               "delivered",
               "read",
-              "played"
+              "played",
+              "failed"
             ],
-            "description": "`played`: a voice note or video was played."
+            "description": "`played`: a voice note or video was played (Web mode). `sent` and `failed`: Cloud API mode; a `failed` status carries `errors` (for example code 131047: outside the 24-hour window)."
           },
           "timestamp": {
             "type": "string",
@@ -7009,6 +7458,13 @@
           "participantPn": {
             "type": "string",
             "description": "Groups: that member's phone-number JID, when known."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CloudErrorInfo"
+            },
+            "description": "Cloud API mode, `failed` status: why Meta could not deliver."
           }
         }
       },
@@ -7606,6 +8062,187 @@
             "type": "boolean"
           }
         }
+      },
+      "CloudSummary": {
+        "type": "object",
+        "description": "Cloud API mode only.",
+        "required": [
+          "phoneNumberId"
+        ],
+        "properties": {
+          "phoneNumberId": {
+            "type": "string",
+            "example": "106540352242922"
+          },
+          "wabaId": {
+            "type": "string"
+          },
+          "qualityRating": {
+            "type": "string",
+            "description": "Meta's quality rating of the number: GREEN, YELLOW, RED or UNKNOWN."
+          },
+          "lastError": {
+            "type": "string",
+            "description": "Why the last check with Meta failed (for example an expired token)."
+          }
+        }
+      },
+      "CloudErrorInfo": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "Meta's error code.",
+            "example": 131047
+          },
+          "message": {
+            "type": "string",
+            "example": "Re-engagement message — Message failed to send because more than 24 hours have passed since the customer last replied to this number."
+          }
+        }
+      },
+      "CloudSetupRequest": {
+        "type": "object",
+        "description": "Every field is optional when the instance is already in Cloud API mode: what is left out (or empty) is kept.",
+        "properties": {
+          "phoneNumberId": {
+            "type": "string",
+            "description": "Phone number ID, from Meta's WhatsApp Manager or the app's WhatsApp > API Setup page.",
+            "example": "106540352242922"
+          },
+          "wabaId": {
+            "type": "string",
+            "description": "WhatsApp Business Account ID (optional, shown for reference)."
+          },
+          "accessToken": {
+            "type": "string",
+            "description": "Access token of a system user of the app, with whatsapp_business_messaging (and whatsapp_business_management). Stored on this server, never shown again."
+          },
+          "appSecret": {
+            "type": "string",
+            "description": "The app secret (Meta app > App settings > Basic). Checks that webhooks come from Meta. Stored, never shown again."
+          },
+          "graphVersion": {
+            "type": "string",
+            "description": "Graph API version for this number. Empty: `CLOUD_GRAPH_VERSION`.",
+            "example": "v23.0"
+          }
+        }
+      },
+      "CloudConfig": {
+        "type": "object",
+        "required": [
+          "phoneNumberId",
+          "graphVersion",
+          "accessTokenSet",
+          "appSecretSet",
+          "verifyToken",
+          "webhookPath",
+          "webhookUrl"
+        ],
+        "properties": {
+          "phoneNumberId": {
+            "type": "string"
+          },
+          "wabaId": {
+            "type": "string"
+          },
+          "graphVersion": {
+            "type": "string"
+          },
+          "displayPhoneNumber": {
+            "type": "string",
+            "example": "+55 11 90000-0001"
+          },
+          "verifiedName": {
+            "type": "string",
+            "description": "The business name Meta approved for the number."
+          },
+          "qualityRating": {
+            "type": "string"
+          },
+          "accessTokenSet": {
+            "type": "boolean"
+          },
+          "appSecretSet": {
+            "type": "boolean"
+          },
+          "verifyToken": {
+            "type": "string",
+            "description": "Paste it in the app's webhook settings, with `webhookUrl`."
+          },
+          "webhookPath": {
+            "type": "string",
+            "example": "/cloud/my-number/webhook"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "description": "Callback URL to paste in the app's webhook settings (from `PUBLIC_URL`, else from the address of this request).",
+            "example": "https://api.example.com/cloud/my-number/webhook"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last time Meta answered about the number."
+          },
+          "lastError": {
+            "type": "string"
+          }
+        }
+      },
+      "TemplateRequest": {
+        "type": "object",
+        "required": [
+          "to",
+          "name",
+          "language"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Phone number (digits, with country and area code)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Template name, as approved in WhatsApp Manager."
+          },
+          "language": {
+            "type": "string",
+            "description": "Template language code.",
+            "example": "pt_BR"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "The template's variables, header media and buttons, exactly in the Cloud API format. Leave out for a template without variables."
+          }
+        }
+      },
+      "CloudAPIError": {
+        "type": "object",
+        "required": [
+          "error",
+          "metaCode"
+        ],
+        "description": "An error answered by Meta's Graph API.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "metaCode": {
+            "type": "integer",
+            "description": "Meta's error code (190: access token refused; 131047: outside the 24-hour window; 132001: template does not exist…)."
+          },
+          "retryAfter": {
+            "type": "integer"
+          }
+        }
       }
     },
     "responses": {
@@ -7830,6 +8467,33 @@
             },
             "example": {
               "error": "label not found"
+            }
+          }
+        }
+      },
+      "CloudUnsupported": {
+        "description": "Not available for this instance: a Cloud API action on a Web mode instance, or the reverse.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "this instance is not in Cloud API mode"
+            }
+          }
+        }
+      },
+      "CloudAPIError": {
+        "description": "Meta refused the request. `metaCode` says why.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CloudAPIError"
+            },
+            "example": {
+              "error": "Meta refused the access token or its permissions: Error validating access token",
+              "metaCode": 190
             }
           }
         }

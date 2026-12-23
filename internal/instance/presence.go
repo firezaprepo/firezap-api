@@ -179,6 +179,12 @@ type ReadRequest struct {
 // MarkRead sends read receipts and returns how many messages were marked. It is not a message,
 // so it does not count in the sending limits.
 func (m *Manager) MarkRead(ctx context.Context, id string, req ReadRequest) (int, error) {
+	if rt, ok := m.cloudRuntime(id); ok {
+		if len(req.MessageIDs) > maxReadIDs {
+			return 0, fmt.Errorf("%w: at most %d messageIds per request", ErrInvalidMessageRef, maxReadIDs)
+		}
+		return m.cloudMarkRead(ctx, rt, req)
+	}
 	chat, err := ParseRecipient(req.Chat)
 	if err != nil {
 		return 0, err

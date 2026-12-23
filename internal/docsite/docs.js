@@ -13,6 +13,7 @@
     { id: "06-sending-limits", en: "Sending limits", pt: "Limites de envio" },
     { id: "07-mcp", en: "MCP (AI assistants)", pt: "MCP (assistentes de IA)" },
     { id: "12-labels", en: "Labels (Business)", pt: "Etiquetas (Business)" },
+    { id: "13-cloud-api", en: "Cloud API mode", pt: "Modo Cloud API" },
     { id: "08-errors", en: "Errors", pt: "Erros" },
     { id: "09-glossary", en: "Glossary", pt: "Glossário" },
     { id: "10-changelog", en: "Changelog", pt: "Novidades" },

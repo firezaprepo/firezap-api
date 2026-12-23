@@ -28,8 +28,20 @@ type MessageRef struct {
 	Participant string // groups only, when FromMe is false: "sender" from message.received
 }
 
-// validMessageID accepts WhatsApp message ids (letters, digits, "-", "_" and ".", at most 128).
+// validMessageID accepts WhatsApp message ids (letters, digits, "-", "_" and ".", at most 128),
+// and the Cloud API's ids ("wamid." and base64, at most 256).
 func validMessageID(id string) bool {
+	if rest, ok := strings.CutPrefix(id, "wamid."); ok {
+		if rest == "" || len(id) > 256 {
+			return false
+		}
+		for _, r := range rest {
+			if !(r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r == '+' || r == '/' || r == '=' || r == '-' || r == '_') {
+				return false
+			}
+		}
+		return true
+	}
 	if id == "" || len(id) > 128 {
 		return false
 	}

@@ -60,6 +60,15 @@ var mcpTools = []mcpTool{
 			"fileName": str("Optional file name shown for documents"),
 		},
 		Required: []string{"to", "type", "url"}},
+	{Name: "send_template", Description: "Send an approved message template (Cloud API instances only). Templates are the only messages delivered to a contact who has not written in the last 24 hours.",
+		Method: "POST", Path: "/messages/template",
+		Props: map[string]any{
+			"to":         str("Phone number such as 5511900000001"),
+			"name":       str("Template name, as approved in WhatsApp Manager"),
+			"language":   str("Template language code, such as pt_BR or en_US"),
+			"components": map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "description": "Optional: the template's variables, header media and buttons, in the Cloud API format"},
+		},
+		Required: []string{"to", "name", "language"}},
 	{Name: "send_reaction", Description: "React to a message with an emoji (an empty emoji removes the reaction).",
 		Method: "POST", Path: "/messages/reaction",
 		Props: map[string]any{
