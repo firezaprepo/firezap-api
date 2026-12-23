@@ -840,7 +840,11 @@ func cloudMessageData(msg cloud.Message, pushName string) map[string]any {
 		case msg.Interactive != nil && msg.Interactive.ListReply != nil:
 			l := msg.Interactive.ListReply
 			kind, text = "list_reply", l.Title
-			data["reply"] = map[string]any{"id": l.ID, "title": l.Title, "description": l.Description}
+			reply := map[string]any{"id": l.ID, "title": l.Title}
+			if l.Description != "" {
+				reply["description"] = l.Description
+			}
+			data["reply"] = reply
 		case msg.Interactive != nil && msg.Interactive.NfmReply != nil:
 			f := msg.Interactive.NfmReply
 			kind, text = "flow_reply", f.Body
