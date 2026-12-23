@@ -690,6 +690,7 @@ version, install with `--version X.Y.Z` (or set `FZ_VERSION` in `.env`).
 - [x] **v0.8** — Limited keys (read or send, optionally some chats), `GET /instances/{id}/webhook`, partial settings updates, `PUBLIC_URL` in use
 - [x] **v0.9** — WhatsApp Business labels (list, create, edit, delete, label chats and messages, events)
 - [x] **v0.10** — Cloud API (official) mode behind the same endpoints, with templates, reply buttons and lists
+- [x] **v0.11** — Opt-out list with stop words, and a send log
 - [ ] **v1.0** — Production hardening
 
 Ideas and priorities are discussed in [Issues](https://github.com/firezaprepo/firezap-api/issues).

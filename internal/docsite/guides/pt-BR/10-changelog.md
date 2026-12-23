@@ -12,6 +12,22 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.11.0 — 23/12/2026
+
+### Novidades
+
+- Lista de descadastro por instância: enquanto o contato estiver nela, toda mensagem nova para ele
+  responde `409` e nada é enviado (reação, edição, exclusão e grupo não são afetados). Gerenciada
+  com `GET`/`POST /instances/{id}/optouts` e `DELETE /instances/{id}/optouts/{chat}`; toda mudança
+  envia `optout.update`.
+- Palavras de parada: com a configuração `optOut`, quem envia só uma palavra de parada entra na
+  lista e uma palavra de volta o tira dela, com confirmações opcionais.
+- Registro de envios: `GET /instances/{id}/sends` lista o que a API enviou e o que aconteceu
+  (enviada, entregue, lida, reproduzida, falhou, bloqueada), nunca o conteúdo, por `SEND_LOG_DAYS`
+  dias (padrão 30; `0` desliga).
+- Painel: seção Descadastro e Registro de envios. Veja
+  [Descadastro e registro de envios](14-opt-out-and-send-log.md).
+
 ## 0.10.1 — 23/12/2026
 
 ### Novidades

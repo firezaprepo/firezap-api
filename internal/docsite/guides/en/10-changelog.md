@@ -11,6 +11,22 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.11.0 — 2026-12-23
+
+### Added
+
+- Opt-out list per instance: while a contact is on it, every new message to them answers `409`
+  and nothing is sent (reactions, edits, deletions and groups are not affected). Managed with
+  `GET`/`POST /instances/{id}/optouts` and `DELETE /instances/{id}/optouts/{chat}`; every change
+  sends `optout.update`.
+- Stop words: with the `optOut` setting, a contact who sends a stop word alone joins the list and
+  an opt-in word takes them off, with optional confirmations.
+- Send log: `GET /instances/{id}/sends` lists what the API sent and what became of it (sent,
+  delivered, read, played, failed, blocked), never the content, for `SEND_LOG_DAYS` days (default
+  30; `0` turns it off).
+- Dashboard: an Opt-out section and a Send log. See
+  [Opt-out and send log](14-opt-out-and-send-log.md).
+
 ## 0.10.1 — 2026-12-23
 
 ### Added
