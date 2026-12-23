@@ -46,6 +46,10 @@
       "description": "Number checks, profile photos, typing indicator, read receipts and calls."
     },
     {
+      "name": "Profile & status",
+      "description": "The profile of the instance's own number (name, about, photo, business details) and statuses (24-hour stories)."
+    },
+    {
       "name": "Labels (WhatsApp Business)",
       "description": "WhatsApp Business labels: list, create, rename, recolor and delete them, and put them on chats and messages. The API keeps a copy that follows every change made on the phone; label changes need the copy to be complete (see the Labels guide)."
     },
@@ -6065,6 +6069,633 @@
           }
         }
       }
+    },
+    "/instances/{id}/messages/location": {
+      "post": {
+        "operationId": "sendLocation",
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Send a location",
+        "description": "Sends a pin on the map, with an optional name and address. Works in both modes (`url` is Web mode only). Goes through the send queue and limits.\n\nA private chat on the opt-out list answers `409` and nothing is sent.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "x-auth": "instance",
+        "x-scope": "send",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationRequest"
+              },
+              "example": {
+                "to": "5511900000002",
+                "latitude": -23.5613,
+                "longitude": -46.6565,
+                "name": "Example Store",
+                "address": "Av. Paulista, 1000 - São Paulo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentMessage"
+                },
+                "example": {
+                  "id": "3EB0A1B2C3D4E5F60718",
+                  "to": "5511900000002@s.whatsapp.net"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnectedOrOptedOut"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/messages/poll": {
+      "post": {
+        "operationId": "sendPoll",
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Send a poll",
+        "description": "Sends a poll to a person or a group. Each vote (and each change of vote) arrives as a `poll.vote` event with the options chosen. Web mode only: the Cloud API has no polls (`409`).\n\nA private chat on the opt-out list answers `409` and nothing is sent.\n\n**Auth:** admin key, the key of this instance, or a limited key with `send` access.",
+        "x-auth": "instance",
+        "x-scope": "send",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PollRequest"
+              },
+              "example": {
+                "to": "120363000000000001@g.us",
+                "name": "Which day suits you for the meeting?",
+                "options": [
+                  "Monday",
+                  "Wednesday",
+                  "Friday"
+                ],
+                "multiple": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentMessage"
+                },
+                "example": {
+                  "id": "3EB0A1B2C3D4E5F60718",
+                  "to": "5511900000002@s.whatsapp.net"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnectedOrOptedOut"
+          },
+          "422": {
+            "$ref": "#/components/responses/NotOnWhatsApp"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/status": {
+      "post": {
+        "operationId": "postStatus",
+        "tags": [
+          "Profile & status"
+        ],
+        "summary": "Post a status",
+        "description": "Posts a status (WhatsApp's 24-hour stories): a text on a colored background, or an image or video with a caption. It is shown to the contacts the phone's status privacy allows. Counts as one message against the sending limits. Web mode only (`409` in Cloud API mode).\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusRequest"
+              },
+              "examples": {
+                "text": {
+                  "value": {
+                    "type": "text",
+                    "text": "Open today until 10 pm!",
+                    "backgroundColor": "#1E3A5F",
+                    "font": 0
+                  }
+                },
+                "image": {
+                  "value": {
+                    "type": "image",
+                    "url": "https://files.example.com/promo.jpg",
+                    "caption": "New collection"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Posted. Keep `id` to delete it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentMessage"
+                },
+                "example": {
+                  "id": "3EB0A1B2C3D4E5F60718",
+                  "to": "status@broadcast"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/instances/{id}/status/{messageId}": {
+      "delete": {
+        "operationId": "deleteStatus",
+        "tags": [
+          "Profile & status"
+        ],
+        "summary": "Delete a status",
+        "description": "Removes a status this number posted, by the `id` its post returned.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "3EB0A1B2C3D4E5F60718"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          }
+        }
+      }
+    },
+    "/instances/{id}/profile": {
+      "get": {
+        "operationId": "getProfile",
+        "tags": [
+          "Profile & status"
+        ],
+        "summary": "Read the profile",
+        "description": "The profile of the instance's own number: name, about, photo and, for business accounts, the business details.\n\n**Auth:** admin key, the key of this instance, or a limited key with `read` access.",
+        "x-auth": "instance",
+        "x-scope": "read",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                },
+                "example": {
+                  "phone": "5511900000001",
+                  "name": "Example Store",
+                  "about": "Open 9 am to 6 pm",
+                  "photo": "https://pps.whatsapp.net/v/t61.24694-24/example.jpg",
+                  "business": {
+                    "address": "Av. Paulista, 1000 - São Paulo",
+                    "email": "contact@example.com",
+                    "categories": [
+                      "Shopping & retail"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/CloudAPIError"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateProfile",
+        "tags": [
+          "Profile & status"
+        ],
+        "summary": "Change the profile",
+        "description": "Changes only the fields sent and answers the profile as it is now. Web mode changes `name` (up to 25 characters) and `about` (up to 139); business fields answer `409` (change them in the WhatsApp Business app). Cloud API mode changes `about` and the business fields; `name` answers `409` (the display name is changed in WhatsApp Manager, where Meta reviews it).\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdate"
+              },
+              "example": {
+                "name": "Example Store",
+                "about": "Open 9 am to 6 pm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The profile after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                },
+                "example": {
+                  "phone": "5511900000001",
+                  "name": "Example Store",
+                  "about": "Open 9 am to 6 pm",
+                  "photo": "https://pps.whatsapp.net/v/t61.24694-24/example.jpg",
+                  "business": {
+                    "address": "Av. Paulista, 1000 - São Paulo",
+                    "email": "contact@example.com",
+                    "categories": [
+                      "Shopping & retail"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Not connected, or a field this mode does not change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "this instance is not in Cloud API mode: in Web mode the business profile is changed in the WhatsApp Business app"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          }
+        }
+      }
+    },
+    "/instances/{id}/profile/photo": {
+      "put": {
+        "operationId": "setProfilePhoto",
+        "tags": [
+          "Profile & status"
+        ],
+        "summary": "Change the profile photo",
+        "description": "Sets the photo of the instance's own number: a JPEG or PNG, cropped to a square at the center. Web mode only (in Cloud API mode change it in WhatsApp Manager).\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileRequest"
+              },
+              "example": {
+                "url": "https://files.example.com/logo.png"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "updated": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeProfilePhoto",
+        "tags": [
+          "Profile & status"
+        ],
+        "summary": "Remove the profile photo",
+        "description": "Removes the photo of the instance's own number. Web mode only.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "x-auth": "instance",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/InstanceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "updated": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ScopeForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/NotConnected"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "502": {
+            "$ref": "#/components/responses/SendFailed"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -6652,6 +7283,65 @@
                   "optedOut": true,
                   "source": "keyword",
                   "word": "parar"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Any 2xx answer marks the event as delivered."
+          }
+        }
+      }
+    },
+    "poll.vote": {
+      "post": {
+        "tags": [
+          "Webhooks & events"
+        ],
+        "summary": "poll.vote",
+        "operationId": "event_poll_vote",
+        "description": "Someone voted on a poll this number sent or received, changed their vote or took it back. `data` is `PollVoteData`.",
+        "x-data-schema": "PollVoteData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Event"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "poll.vote"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/PollVoteData"
+                      }
+                    }
+                  }
+                ]
+              },
+              "example": {
+                "id": "5c2e9a1f7b3d4e6a8c0f5678",
+                "event": "poll.vote",
+                "instance": "my-number",
+                "timestamp": "2026-12-23T15:10:00Z",
+                "data": {
+                  "pollId": "3EB0A1B2C3D4E5F60718",
+                  "name": "Which day suits you for the meeting?",
+                  "chat": "120363000000000001@g.us",
+                  "voter": "100000000000002@lid",
+                  "voterPn": "5511900000002@s.whatsapp.net",
+                  "fromMe": false,
+                  "selected": [
+                    "Wednesday"
+                  ],
+                  "timestamp": "2026-12-23T15:10:00Z"
                 }
               }
             }
@@ -8186,7 +8876,7 @@
           "name",
           "options"
         ],
-        "description": "A poll someone created. Votes are encrypted to the poll's creator and are not delivered.",
+        "description": "A poll someone created. Its votes arrive as `poll.vote` events.",
         "properties": {
           "name": {
             "type": "string"
@@ -8232,7 +8922,8 @@
           "label.chat",
           "label.message",
           "template.status",
-          "optout.update"
+          "optout.update",
+          "poll.vote"
         ]
       },
       "Event": {
@@ -9740,6 +10431,333 @@
             "type": "string",
             "description": "The word they sent (source `keyword`).",
             "example": "parar"
+          }
+        }
+      },
+      "LocationRequest": {
+        "type": "object",
+        "required": [
+          "to",
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Phone number (with country code), group JID or LID. Cloud API mode: phone numbers only.",
+            "example": "5511900000002"
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "example": -23.5613
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
+            "example": -46.6565
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Name of the place.",
+            "example": "Example Store"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 1000,
+            "example": "Av. Paulista, 1000 - São Paulo"
+          },
+          "url": {
+            "type": "string",
+            "description": "Web mode only: a link shown under the place.",
+            "example": "https://example.com/stores/paulista"
+          },
+          "replyTo": {
+            "$ref": "#/components/schemas/ReplyTo"
+          }
+        }
+      },
+      "PollRequest": {
+        "type": "object",
+        "required": [
+          "to",
+          "name",
+          "options"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Phone number (with country code), group JID or LID.",
+            "example": "120363000000000001@g.us"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "The question.",
+            "example": "Which day suits you for the meeting?"
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "2 to 12 different options, one line each: votes tell them apart by their text.",
+            "example": [
+              "Monday",
+              "Wednesday",
+              "Friday"
+            ]
+          },
+          "multiple": {
+            "type": "boolean",
+            "default": false,
+            "description": "Let each person pick any number of options (otherwise one)."
+          }
+        }
+      },
+      "StatusRequest": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "video"
+            ],
+            "default": "text"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 700,
+            "description": "The text of a text status.",
+            "example": "Open today until 10 pm!"
+          },
+          "backgroundColor": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "default": "#1E3A5F",
+            "description": "Background of a text status.",
+            "example": "#1E3A5F"
+          },
+          "font": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              2,
+              6,
+              7,
+              8,
+              9,
+              10
+            ],
+            "default": 0,
+            "description": "Font of a text status (WhatsApp's fonts)."
+          },
+          "url": {
+            "type": "string",
+            "description": "Image or video: where to download the file (same address rules as webhooks).",
+            "example": "https://files.example.com/promo.jpg"
+          },
+          "base64": {
+            "type": "string",
+            "description": "Image or video: the file in base64 (or a data: URL)."
+          },
+          "mimetype": {
+            "type": "string",
+            "description": "Detected from the file when absent. Images JPEG or PNG; videos MP4 or 3GP.",
+            "example": "image/jpeg"
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 700,
+            "description": "Image or video caption.",
+            "example": "New collection"
+          }
+        }
+      },
+      "BusinessProfile": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 512,
+            "example": "We sell examples"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 256,
+            "example": "Av. Paulista, 1000 - São Paulo"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 128,
+            "example": "contact@example.com"
+          },
+          "websites": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "https://example.com"
+            ]
+          },
+          "vertical": {
+            "type": "string",
+            "description": "Cloud API mode: the business category (`RETAIL`, `PROF_SERVICES`, `RESTAURANT`…).",
+            "example": "RETAIL"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Web mode: the categories set in the WhatsApp Business app.",
+            "example": [
+              "Shopping & retail"
+            ]
+          }
+        }
+      },
+      "Profile": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string",
+            "example": "5511900000001"
+          },
+          "name": {
+            "type": "string",
+            "description": "Web mode: the name contacts see (push name). Cloud API mode: the verified name.",
+            "example": "Example Store"
+          },
+          "about": {
+            "type": "string",
+            "maxLength": 139,
+            "example": "Open 9 am to 6 pm"
+          },
+          "photo": {
+            "type": "string",
+            "description": "URL of the profile photo (it expires after a while).",
+            "example": "https://pps.whatsapp.net/v/t61.24694-24/example.jpg"
+          },
+          "business": {
+            "$ref": "#/components/schemas/BusinessProfile"
+          }
+        }
+      },
+      "ProfileUpdate": {
+        "type": "object",
+        "description": "Only the fields sent change. Web mode: `name` and `about` (the business fields are changed in the WhatsApp Business app). Cloud API mode: `about` and the business fields (the display name is changed in WhatsApp Manager).",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 25,
+            "example": "Example Store"
+          },
+          "about": {
+            "type": "string",
+            "maxLength": 139,
+            "example": "Open 9 am to 6 pm"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "websites": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "type": "string"
+            }
+          },
+          "vertical": {
+            "type": "string"
+          }
+        }
+      },
+      "PollVoteData": {
+        "type": "object",
+        "required": [
+          "pollId",
+          "chat",
+          "voter",
+          "selected"
+        ],
+        "description": "Someone voted on a poll (or changed or took back their vote).",
+        "properties": {
+          "pollId": {
+            "type": "string",
+            "description": "Message id of the poll.",
+            "example": "3EB0A1B2C3D4E5F60718"
+          },
+          "name": {
+            "type": "string",
+            "description": "The question, when the API knows the poll (sent or received in the last 30 days).",
+            "example": "Which day suits you for the meeting?"
+          },
+          "chat": {
+            "type": "string",
+            "example": "120363000000000001@g.us"
+          },
+          "chatPn": {
+            "type": "string",
+            "description": "Private chats: the phone-number JID of the other person.",
+            "example": "5511900000002@s.whatsapp.net"
+          },
+          "voter": {
+            "type": "string",
+            "example": "100000000000002@lid"
+          },
+          "voterPn": {
+            "type": "string",
+            "example": "5511900000002@s.whatsapp.net"
+          },
+          "fromMe": {
+            "type": "boolean",
+            "description": "The vote was made on this number's phone."
+          },
+          "selected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The options chosen now; empty when the vote was taken back. A new vote replaces the earlier one.",
+            "example": [
+              "Wednesday"
+            ]
+          },
+          "selectedHashes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "When the poll is not known: the SHA-256 (hex) of each option chosen."
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

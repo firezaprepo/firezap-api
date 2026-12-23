@@ -49,6 +49,7 @@ Request headers: `Content-Type: application/json`, `User-Agent: FireZAP-API-Webh
 | `label.chat` | A chat got or lost a label. |
 | `label.message` | A message got or lost a label. |
 | `template.status` | Cloud API mode: Meta approved, rejected or paused a template. |
+| `poll.vote` | Someone voted on a poll, changed their vote or took it back. |
 | `optout.update` | A contact joined the opt-out list (sent a stop word, or was added by request) or left it. |
 
 The full schema of each `data` is under **Webhook events** in the menu. A summary:
@@ -102,7 +103,7 @@ without a scan (for example `timeout`). A linked number that drops reconnects by
 - `contacts` (`contact`, `contacts`): a list of `{name, vcard}`; the numbers are in the vCard's
   `TEL` lines. `location`: `latitude`, `longitude`, `name`, `address`, `url`, and `live: true` for
   a live location (only its starting point is delivered). `poll`: `name`, `options`, `selectable`
-  (votes are encrypted to the poll's creator and are not delivered).
+  (each vote arrives as a `poll.vote` event).
 - `replyTo`: when the message answers an earlier one, its `id` and `participant`.
 - `rawType`: for `other`, the WhatsApp field name, so nothing arrives silently.
 
@@ -164,6 +165,14 @@ See [Labels](12-labels.md).
 ```
 
 `source` is `keyword` (the contact sent `word`) or `api`. See [Opt-out and send log](14-opt-out-and-send-log.md).
+
+### poll.vote
+
+```json
+{ "pollId": "3EB0A1B2C3D4E5F60718", "name": "Which day suits you?", "chat": "120363000000000001@g.us", "voter": "100000000000002@lid", "voterPn": "5511900000002@s.whatsapp.net", "fromMe": false, "selected": ["Wednesday"] }
+```
+
+A new vote replaces the voter's earlier one; `selected: []` means the vote was taken back. For a poll the API does not know, `selectedHashes` replaces the names. See [Locations, polls, status and profile](15-location-polls-status-profile.md).
 
 ## Verifying the signature
 

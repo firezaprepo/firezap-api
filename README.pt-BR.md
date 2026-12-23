@@ -78,7 +78,7 @@ Planejados para as primeiras versões:
 **Mensagens**
 - Texto, imagem, vídeo, documento, áudio (inclusive mensagem de voz) e figurinhas
 - Reações, respostas (mensagem citada), editar e apagar
-- Cartão de contato (vCard), "digitando…" e "gravando áudio…", marcar conversa como lida
+- Cartão de contato (vCard), localização e enquete (os votos chegam como eventos), "digitando…" e "gravando áudio…", marcar conversa como lida
 - Marcar membros do grupo — todos, ou uma lista — em texto e mídia
 - Editar e apagar as suas mensagens recentes só pelo id
 - Confirmação de entrega e de leitura
@@ -90,6 +90,10 @@ Planejados para as primeiras versões:
 - Links de convite: criar, revogar e entrar
 - Ler os dados do grupo e a lista de participantes, ver um link de convite sem entrar
 - Comunidades (criar, listar e vincular grupos) e Canais (listar, publicar texto e mídia)
+
+**Perfil e status**
+- Ler e mudar o nome, o recado e a foto do número (e os dados comerciais no modo Cloud API)
+- Publicar status de texto, imagem e vídeo (os "stories" de 24 horas) e apagá-los
 
 **Contatos e ligações**
 - Foto de perfil de contatos, grupos e canais
@@ -256,6 +260,12 @@ em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`.
 | `POST` | `/instances/{id}/contacts/check` | Conferir quais números estão no WhatsApp (até 20) |
 | `GET` | `/instances/{id}/contacts/{jid}/photo` | Foto de perfil de contato, grupo ou canal (`?preview=1` para a miniatura) |
 | `POST` | `/instances/{id}/messages/contact` | Enviar um ou mais cartões de contato |
+| `POST` | `/instances/{id}/messages/location` | Enviar uma localização |
+| `POST` | `/instances/{id}/messages/poll` | Enviar uma enquete (os votos chegam como `poll.vote`) |
+| `POST` | `/instances/{id}/status` | Publicar um status (story de 24 horas) |
+| `DELETE` | `/instances/{id}/status/{messageId}` | Apagar um status |
+| `GET` `PUT` | `/instances/{id}/profile` | Ler ou mudar o perfil do número |
+| `PUT` `DELETE` | `/instances/{id}/profile/photo` | Trocar ou remover a foto do perfil |
 | `POST` | `/instances/{id}/chats/presence` | Mostrar "digitando…" ou "gravando áudio…" numa conversa |
 | `POST` | `/instances/{id}/chats/read` | Marcar uma conversa (ou algumas mensagens) como lida |
 | `POST` | `/instances/{id}/calls/reject` | Recusar uma ligação recebida |
@@ -331,7 +341,7 @@ Cada instância pode enviar os eventos para um endereço da sua escolha:
 | `call.update` | Uma ligação tocou (`offer`), foi atendida (`accept`), recusada (`reject`) ou encerrada (`terminate`) — veja [Ligações](#ligações) |
 | `send.paused` | Os envios foram pausados depois de falhas seguidas (`failures`, `until`, `lastError`) — ver [Limites de envio](#limites-de-envio) |
 
-`message.received` traz `sender`/`chat` como o WhatsApp manda — muitas vezes um LID (`…@lid`), que não é número de telefone — e também `senderPn` e, em conversa privada, `chatPn` com o JID do telefone quando ele é conhecido. `chatType` diz o tipo de conversa: `private`, `group`, `status` (Status do WhatsApp), `broadcast` ou `newsletter` (Canal) — filtre os que você não trata. Mensagens apagadas e editadas chegam com `type` `revoke` ou `edit` e o id da mensagem afetada em `target`; reações chegam com `type` `reaction`, o emoji em `text` (vazio quando a reação foi retirada) e a mensagem reagida em `target`. Uma mensagem que responde a outra traz `replyTo` com o `id` e o `participant` da mensagem respondida. Cartões de contato chegam com `type` `contact` (um) ou `contacts` (vários) e uma lista `contacts` de `{name, vcard}` — os telefones estão nas linhas `TEL` do vCard; localização chega com `type` `location` e `location` (`latitude`, `longitude`, `name`, `address`, `url`; `live: true` para localização em tempo real, da qual só o ponto de partida é enviado). Vídeo-recado (vídeo redondo) chega como `video` com `media.videoNote: true`. Enquete chega com `type` `poll` e `poll` (`name`, `options`, `selectable`) — os votos são criptografados para quem criou a enquete e não são entregues; evento chega como `event` e convite de grupo como `group_invite`, os dois com o nome em `text`. Qualquer outro tipo chega como `other` com o nome do campo do WhatsApp em `rawType`, para nada sumir sem aviso.
+`message.received` traz `sender`/`chat` como o WhatsApp manda — muitas vezes um LID (`…@lid`), que não é número de telefone — e também `senderPn` e, em conversa privada, `chatPn` com o JID do telefone quando ele é conhecido. `chatType` diz o tipo de conversa: `private`, `group`, `status` (Status do WhatsApp), `broadcast` ou `newsletter` (Canal) — filtre os que você não trata. Mensagens apagadas e editadas chegam com `type` `revoke` ou `edit` e o id da mensagem afetada em `target`; reações chegam com `type` `reaction`, o emoji em `text` (vazio quando a reação foi retirada) e a mensagem reagida em `target`. Uma mensagem que responde a outra traz `replyTo` com o `id` e o `participant` da mensagem respondida. Cartões de contato chegam com `type` `contact` (um) ou `contacts` (vários) e uma lista `contacts` de `{name, vcard}` — os telefones estão nas linhas `TEL` do vCard; localização chega com `type` `location` e `location` (`latitude`, `longitude`, `name`, `address`, `url`; `live: true` para localização em tempo real, da qual só o ponto de partida é enviado). Vídeo-recado (vídeo redondo) chega como `video` com `media.videoNote: true`. Enquete chega com `type` `poll` e `poll` (`name`, `options`, `selectable`) — cada voto chega como o evento `poll.vote`; evento chega como `event` e convite de grupo como `group_invite`, os dois com o nome em `text`. Qualquer outro tipo chega como `other` com o nome do campo do WhatsApp em `rawType`, para nada sumir sem aviso.
 
 `message.status` traz os `ids` das mensagens, o `chat` e o `status`. Em grupo cada participante manda a sua própria confirmação, identificada por `participant` e `participantPn`; em conversa privada, `chatPn` traz o telefone quando ele é conhecido.
 
@@ -617,7 +627,7 @@ instalador). Entre com a chave de administrador. Ele permite:
   número — mascarado por padrão (`5511****21`), com um botão para mostrar.
 - **Uma instância** — conectar por QR code ou código de pareamento, enviar teste, desvincular;
   o número, o nome do perfil e a conta; gerar uma nova chave de API; URL, segredo e eventos com
-  falha do webhook (reenviar ou descartar); recusa automática de ligações; palavras de parada e a lista de descadastro; o registro de envios; os envios, inclusive
+  falha do webhook (reenviar ou descartar); recusa automática de ligações; o perfil do número (nome, recado, foto) e status; palavras de parada e a lista de descadastro; o registro de envios; os envios, inclusive
   a contagem do dia contra os limites diários e a pausa depois de falhas.
 - **Administração** — o endereço do servidor e a chave de administrador (mascarada, com copiar),
   a versão da API e o que mudou. Sem cobrança: a API é gratuita.
@@ -649,7 +659,7 @@ HTTP). Adicione-o a um cliente MCP com uma chave de API:
 
 Ferramentas: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete_message`,
 `check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `list_labels`,
-`get_chat_labels`, `label_chat`, `send_template`, `send_buttons`, `send_list`, `list_templates`,
+`get_chat_labels`, `label_chat`, `send_template`, `send_buttons`, `send_list`, `list_templates`, `send_location`, `send_poll`, `get_profile`,
 `get_instance` e, com a
 chave de admin, `list_instances` (aí as outras ferramentas pedem o argumento `instance`). Cada
 ferramenta roda a mesma rota REST, então valem as mesmas validações e limites de envio. Prefira

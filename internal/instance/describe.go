@@ -25,8 +25,7 @@ type Description struct {
 	RawType string
 }
 
-// SharedPoll is a poll someone created. Votes are end-to-end encrypted to the poll's creator
-// and are not delivered.
+// SharedPoll is a poll someone created. Its votes arrive as poll.vote events.
 type SharedPoll struct {
 	Name       string   `json:"name"`
 	Options    []string `json:"options"`

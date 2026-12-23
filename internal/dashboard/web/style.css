@@ -49,6 +49,7 @@ label { display: block; font-weight: 600; margin: 10px 0 4px; }
 input, select, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 select#lang { width: auto; }
 textarea { min-height: 90px; resize: vertical; }
+input[type=color] { width: 72px; height: 40px; padding: 3px; cursor: pointer; }
 .check { display: flex; align-items: center; gap: 8px; }
 .check input, td input[type=checkbox] { width: auto; }
 input:focus, select:focus, textarea:focus, button:focus-visible, tr:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }

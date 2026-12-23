@@ -84,6 +84,9 @@ Use HTTPS: the key travels in every request.
 | `send_buttons` | `to`, `text`, `buttons` (list of `id`, `title`), `header`?, `footer`? | `POST /instances/{id}/messages/buttons` |
 | `send_list` | `to`, `text`, `button`, `sections` (list of `title`?, `rows`), `header`?, `footer`? | `POST /instances/{id}/messages/list` |
 | `list_templates` | | `GET /instances/{id}/templates` |
+| `send_location` | `to`, `latitude`, `longitude`, `name`?, `address`? | `POST /instances/{id}/messages/location` |
+| `send_poll` | `to`, `name`, `options`, `multiple`? | `POST /instances/{id}/messages/poll` |
+| `get_profile` | | `GET /instances/{id}/profile` |
 
 `?` marks optional arguments. With the admin key, add `instance` (the instance id) to every tool
 except `list_instances`. The arguments mean the same as the fields of the REST route: see the API

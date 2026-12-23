@@ -81,7 +81,7 @@ ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS opt_out_words TEXT NOT NULL DE
 ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS opt_out_reply TEXT NOT NULL DEFAULT '';
 ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS opt_in_words TEXT NOT NULL DEFAULT '';
 ALTER TABLE fz_instances ADD COLUMN IF NOT EXISTS opt_in_reply TEXT NOT NULL DEFAULT '';
-` + pacingSchema + outboxSchema + sentSchema + keysSchema + labelsSchema + cloudSchema + optOutSchema + sendLogSchema
+` + pacingSchema + outboxSchema + sentSchema + keysSchema + labelsSchema + cloudSchema + optOutSchema + sendLogSchema + pollsSchema
 
 // Migrate creates the tables this package needs. It is safe to run on every start.
 func (s *Store) Migrate(ctx context.Context) error {

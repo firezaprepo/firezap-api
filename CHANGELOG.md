@@ -5,6 +5,22 @@ while the version is 0.x, a minor version may change the API. Each version is a 
 (`vX.Y.Z`), a [GitHub release](https://github.com/firezaprepo/firezap-api/releases) and a Docker
 image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
+## [Unreleased]
+
+### Added
+- Locations: `POST /instances/{id}/messages/location` (both modes; `url` in Web mode only).
+- Polls: `POST /instances/{id}/messages/poll` (Web mode). Votes on any poll the number sent or
+  received are decrypted and sent as the new `poll.vote` event, with the options chosen by name
+  (polls are remembered for 30 days in the new `fz_polls` table; older ones carry the option
+  hashes).
+- Status (24-hour stories): `POST /instances/{id}/status` posts text (background color and font),
+  image or video statuses, `DELETE /instances/{id}/status/{messageId}` removes one (Web mode).
+- Own profile: `GET`/`PUT /instances/{id}/profile` reads and changes the name and about text (Web
+  mode) or the about text and business details (Cloud API mode);
+  `PUT`/`DELETE /instances/{id}/profile/photo` changes the photo (Web mode).
+- MCP tools `send_location`, `send_poll` and `get_profile`.
+- Dashboard: Edit profile and Post a status, in the Number section.
+
 ## [0.11.0] - 2026-12-23
 
 ### Added

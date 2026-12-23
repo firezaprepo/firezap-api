@@ -437,7 +437,10 @@ function renderDetail(id) {
         t("account"), cloud ? t("waCloud") + (i.businessName ? " · " + i.businessName : "") :
           i.business ? t("waBusiness") + (i.businessName ? " · " + i.businessName : "") : accountKind(i),
         t("profileName"), i.profileName || t("none"),
-        t("createdAt"), created)),
+        t("createdAt"), created),
+        i.status === "connected" ? el("div", { class: "actions" },
+          el("button", { onclick: () => profileDialog(i) }, t("editProfile")),
+          cloud ? null : el("button", { onclick: () => statusDialog(i) }, t("postStatus"))) : null),
       section(t("secKey"),
         el("p", { class: "muted small" }, t("keyHelp")),
         el("div", { class: "actions" },
@@ -1327,6 +1330,92 @@ async function sendsDialog(i, status = "", chat = "", before = "", shown = []) {
     el("div", { class: "row" },
       data.next ? el("button", { onclick: () => sendsDialog(i, status, chat, data.next, list) }, t("tplMore")) : null,
       el("button", { onclick: closeDialog }, t("done"))));
+}
+
+// The profile of the instance's own number. Web mode: name, about and photo; Cloud API mode:
+// about and the business details (the name is changed in WhatsApp Manager).
+const readFile = (file) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(r.result);
+  r.onerror = () => reject(new Error(t("prPhotoRead")));
+  r.readAsDataURL(file);
+});
+
+async function profileDialog(i) {
+  let p;
+  try { p = await api("GET", inst(i.id) + "/profile"); } catch (e) { toast(e.message); return; }
+  const cloud = i.provider === "cloud";
+  const b = p.business || {};
+  const input = (id, value, max) => { const x = el("input", { id, maxlength: String(max), autocomplete: "off" }); x.value = value || ""; return x; };
+  const name = input("f-pr-name", p.name, 25);
+  const about = input("f-pr-about", p.about, 139);
+  const desc = el("textarea", { id: "f-pr-desc", rows: "3", maxlength: "512" });
+  desc.value = b.description || "";
+  const address = input("f-pr-address", b.address, 256);
+  const email = input("f-pr-email", b.email, 128);
+  const sites = el("textarea", { id: "f-pr-sites", rows: "2" });
+  sites.value = (b.websites || []).join("\n");
+  const vertical = input("f-pr-vertical", b.vertical, 32);
+  const photo = el("input", { id: "f-pr-photo", type: "file", accept: "image/jpeg,image/png" });
+  const fields = cloud ? [
+    el("p", { class: "muted small" }, t("prCloudName", { name: p.name || "—" })),
+    field("f-pr-about", t("prAbout"), about),
+    field("f-pr-desc", t("prDescription"), desc),
+    field("f-pr-address", t("prAddress"), address),
+    field("f-pr-email", t("prEmail"), email),
+    field("f-pr-sites", t("prWebsites"), sites, t("prWebsitesHelp")),
+    field("f-pr-vertical", t("prVertical"), vertical, t("prVerticalHelp")),
+  ] : [
+    field("f-pr-name", t("prName"), name, t("prNameHelp")),
+    field("f-pr-about", t("prAbout"), about, t("prAboutHelp")),
+    field("f-pr-photo", t("prPhoto"), photo, t("prPhotoHelp")),
+    b.categories ? el("p", { class: "muted small" }, t("prWebBusiness")) : null,
+  ];
+  openDialog(t("prTitle", { id: i.id }), form(fields, t("save"), async () => {
+    const body = {};
+    if (!cloud && name.value.trim() !== (p.name || "")) body.name = name.value.trim();
+    if (about.value !== (p.about || "")) body.about = about.value;
+    if (cloud) {
+      if (desc.value.trim() !== (b.description || "")) body.description = desc.value.trim();
+      if (address.value.trim() !== (b.address || "")) body.address = address.value.trim();
+      if (email.value.trim() !== (b.email || "")) body.email = email.value.trim();
+      const list = wordLines(sites.value);
+      if (list.join("\n") !== (b.websites || []).join("\n")) body.websites = list;
+      if (vertical.value.trim().toUpperCase() !== (b.vertical || "")) body.vertical = vertical.value.trim().toUpperCase();
+    }
+    const file = photo.files && photo.files[0];
+    if (!Object.keys(body).length && !file) throw new Error(t("prNothing"));
+    if (Object.keys(body).length) await api("PUT", inst(i.id) + "/profile", body);
+    if (file) await api("PUT", inst(i.id) + "/profile/photo", { base64: await readFile(file) });
+    closeDialog();
+    toast(t("saved"));
+    refresh();
+  }));
+}
+
+// A text status (24-hour story) on a colored background.
+const STATUS_FONTS = [0, 1, 2, 6, 7, 8, 9, 10];
+
+function statusDialog(i) {
+  const text = el("textarea", { id: "f-st-text", rows: "3", maxlength: "700", required: true });
+  const color = el("input", { id: "f-st-color", type: "color", value: "#1e3a5f" });
+  const font = el("select", { id: "f-st-font" }, ...STATUS_FONTS.map((n) => el("option", { value: String(n) }, t("statusFont_" + n))));
+  openDialog(t("statusTitle", { id: i.id }),
+    el("p", { class: "muted small" }, t("statusHelp")),
+    form([
+      field("f-st-text", t("statusText"), text),
+      field("f-st-color", t("statusColor"), color),
+      field("f-st-font", t("statusFont"), font),
+    ], t("statusPost"), async () => {
+      const res = await api("POST", inst(i.id) + "/status", { type: "text", text: text.value.trim(), backgroundColor: color.value, font: Number(font.value) });
+      refresh();
+      const del = el("button", { class: "danger", onclick: async () => {
+        del.disabled = true;
+        try { await api("DELETE", inst(i.id) + "/status/" + encodeURIComponent(res.id)); closeDialog(); toast(t("statusDeleted")); } catch (e) { toast(e.message); del.disabled = false; }
+      } }, t("statusDelete"));
+      openDialog(t("statusTitle", { id: i.id }), el("p", {}, t("statusPosted")),
+        el("div", { class: "row" }, del, el("button", { onclick: closeDialog }, t("done"))));
+    }));
 }
 
 function testDialog(i) {

@@ -52,8 +52,8 @@ curl -X POST https://api.example.com/instances/meu-numero/keys \
 
 | Acesso | O que a chave pode fazer |
 |---|---|
-| `read` | Ler a instância (`GET /instances/{id}`), os grupos e comunidades, fotos de perfil, dados de link de convite e canais; consultar números; baixar mídia; acompanhar os eventos ao vivo. |
-| `send` | Tudo o que `read` faz, mais enviar texto, mídia e cartões de contato, reagir, editar, apagar, "digitando…" e marcar como lida. |
+| `read` | Ler a instância (`GET /instances/{id}`), os grupos e comunidades, fotos de perfil, dados de link de convite, canais e o perfil do próprio número; consultar números; baixar mídia; acompanhar os eventos ao vivo. |
+| `send` | Tudo o que `read` faz, mais enviar texto, mídia, cartões de contato, localizações e enquetes, reagir, editar, apagar, "digitando…" e marcar como lida. |
 
 Seja qual for o acesso, uma chave limitada **nunca** conecta ou desvincula o número, muda o
 webhook ou as configurações, altera grupos (criar, renomear, membros, links de convite), recusa

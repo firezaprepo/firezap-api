@@ -140,6 +140,17 @@ func newFakeGraph(t *testing.T) *fakeGraph {
 			case http.MethodDelete:
 				_, _ = io.WriteString(w, `{"success":true}`)
 			}
+		case r.URL.Path == "/v23.0/111111/whatsapp_business_profile":
+			raw, _ := io.ReadAll(r.Body)
+			g.mu.Lock()
+			g.calls = append(g.calls, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery+" "+string(raw))
+			g.mu.Unlock()
+			if r.Method == http.MethodGet {
+				_, _ = io.WriteString(w, `{"data":[{"about":"Open 9 to 6","address":"Example St, 1","description":"We sell examples","email":"hi@example.com",
+					"profile_picture_url":"https://pps.example/p.jpg","websites":["https://example.com"],"vertical":"RETAIL","messaging_product":"whatsapp"}]}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"success":true}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = io.WriteString(w, `{"error":{"message":"Unknown path","code":100}}`)

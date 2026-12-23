@@ -97,6 +97,11 @@ func scopeServer(t *testing.T, c caller) *httptest.Server {
 		"POST /instances/{id}/contacts/check",
 		"POST /instances/{id}/messages/text",
 		"POST /instances/{id}/messages/edit",
+		"GET /instances/{id}/profile",
+		"POST /instances/{id}/messages/poll",
+		"POST /instances/{id}/messages/location",
+		"POST /instances/{id}/status",
+		"PUT /instances/{id}/profile",
 		"POST /instances/{id}/logout",
 		"PUT /instances/{id}/webhook",
 	} {
@@ -134,6 +139,12 @@ func TestAuthorize(t *testing.T) {
 		{"chats: newsletters refused", some, "GET", "/instances/a/newsletters", "", 403},
 		{"chats: check allowed", some, "POST", "/instances/a/contacts/check", `{"numbers":["5511988880001"]}`, 200},
 		{"chats: check another", some, "POST", "/instances/a/contacts/check", `{"numbers":["5511988880001","5511900000001"]}`, 403},
+		{"read: profile", read, "GET", "/instances/a/profile", "", 200},
+		{"read: poll refused", read, "POST", "/instances/a/messages/poll", `{"to":"5511900000001","name":"q","options":["a","b"]}`, 403},
+		{"send: location", send, "POST", "/instances/a/messages/location", `{"to":"5511900000001","latitude":1,"longitude":2}`, 200},
+		{"send: status refused", send, "POST", "/instances/a/status", `{"text":"hi"}`, 403},
+		{"send: profile change refused", send, "PUT", "/instances/a/profile", `{"name":"x"}`, 403},
+		{"chats: poll to another group", some, "POST", "/instances/a/messages/poll", `{"to":"120363000000000002@g.us","name":"q","options":["a","b"]}`, 403},
 	}
 	for _, c := range cases {
 		resp := do(t, c.method, c.srv.URL+c.path, "", c.body)

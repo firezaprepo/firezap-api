@@ -134,6 +134,7 @@ type Manager struct {
 	cloudAPI  *cloud.Client
 	optDB     optOutStore
 	sendLog   sendLogStore
+	polls     pollStore
 	// sendLogDays is how long the send log is kept; 0 turns it off (sendlog.go).
 	sendLogDays int
 
@@ -149,7 +150,7 @@ func NewManager(st *store.Store, container *sqlstore.Container, hooks *webhook.D
 		limits: limits, daily: daily, instances: map[string]*runtime{},
 	}
 	if st != nil {
-		m.pace, m.sent, m.labels, m.cloudDB, m.optDB, m.sendLog = st, st, st, st, st, st
+		m.pace, m.sent, m.labels, m.cloudDB, m.optDB, m.sendLog, m.polls = st, st, st, st, st, st, st
 	}
 	return m
 }
@@ -197,6 +198,7 @@ func (m *Manager) Restore(ctx context.Context) error {
 	m.restoreCloud(ctx)
 	go m.pruneSent()
 	go m.pruneSendLog()
+	go m.prunePolls()
 	return nil
 }
 
@@ -793,6 +795,10 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		rt.limMu.Unlock()
 		m.setStatus(rt, StatusLoggedOut)
 	case *events.Message:
+		if e.Message.GetPollUpdateMessage() != nil {
+			go m.pollVote(rt, cli, e) // encrypted: decrypted and sent as poll.vote
+			return
+		}
 		d := Describe(e.Message)
 		if !d.Deliver {
 			return // encryption or protocol plumbing: nothing a person sees (see Describe)
@@ -822,6 +828,7 @@ func (m *Manager) handle(rt *runtime, cli *whatsmeow.Client, evt any) {
 		}
 		if d.Poll != nil {
 			data["poll"] = d.Poll
+			go m.savePoll(rt, store.Poll{MessageID: e.Info.ID, Chat: e.Info.Chat.String(), Name: d.Poll.Name, Options: d.Poll.Options})
 		}
 		if d.RawType != "" {
 			data["rawType"] = d.RawType

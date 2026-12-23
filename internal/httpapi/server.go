@@ -108,6 +108,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /instances/{id}/messages/edit", s.inst(s.editMessage))
 	mux.HandleFunc("POST /instances/{id}/messages/delete", s.inst(s.deleteMessage))
 	mux.HandleFunc("POST /instances/{id}/messages/contact", s.inst(s.sendContact))
+	mux.HandleFunc("POST /instances/{id}/messages/location", s.inst(s.sendLocation))
+	mux.HandleFunc("POST /instances/{id}/messages/poll", s.inst(s.sendPoll))
+	mux.HandleFunc("POST /instances/{id}/status", s.inst(s.postStatus))
+	mux.HandleFunc("DELETE /instances/{id}/status/{messageId}", s.inst(s.deleteStatus))
+	mux.HandleFunc("GET /instances/{id}/profile", s.inst(s.getProfile))
+	mux.HandleFunc("PUT /instances/{id}/profile", s.inst(s.putProfile))
+	mux.HandleFunc("PUT /instances/{id}/profile/photo", s.inst(s.profilePhoto(false)))
+	mux.HandleFunc("DELETE /instances/{id}/profile/photo", s.inst(s.profilePhoto(true)))
 	mux.HandleFunc("POST /instances/{id}/contacts/check", s.inst(s.checkNumbers))
 	mux.HandleFunc("GET /instances/{id}/contacts/{jid}/photo", s.inst(s.contactPhoto))
 	mux.HandleFunc("POST /instances/{id}/chats/presence", s.inst(s.chatPresence))
@@ -597,6 +605,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, instance.ErrCloudConfig), errors.Is(err, instance.ErrInvalidTemplate),
 		errors.Is(err, instance.ErrInvalidInteractive), errors.Is(err, instance.ErrInvalidOptOut),
+		errors.Is(err, instance.ErrInvalidLocation), errors.Is(err, instance.ErrInvalidPoll),
+		errors.Is(err, instance.ErrInvalidStatus), errors.Is(err, instance.ErrInvalidProfile),
 		errors.Is(err, instance.ErrInvalidSendQuery):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, instance.ErrNotOptedOut):

@@ -52,8 +52,8 @@ curl -X POST https://api.example.com/instances/my-number/keys \
 
 | Access | What the key can do |
 |---|---|
-| `read` | Read the instance (`GET /instances/{id}`), its groups and communities, profile photos, invite link info and channels; check numbers; download media; watch the live events. |
-| `send` | Everything `read` does, plus send text, media and contact cards, react, edit, delete, "typing…" and mark as read. |
+| `read` | Read the instance (`GET /instances/{id}`), its groups and communities, profile photos, invite link info, channels and the number's own profile; check numbers; download media; watch the live events. |
+| `send` | Everything `read` does, plus send text, media, contact cards, locations and polls, react, edit, delete, "typing…" and mark as read. |
 
 Whatever the access, a limited key **never** connects or unlinks the number, changes the webhook
 or the settings, changes groups (create, rename, members, invite links), rejects calls, manages

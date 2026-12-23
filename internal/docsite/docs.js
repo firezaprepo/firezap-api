@@ -15,6 +15,7 @@
     { id: "12-labels", en: "Labels (Business)", pt: "Etiquetas (Business)" },
     { id: "13-cloud-api", en: "Cloud API mode", pt: "Modo Cloud API" },
     { id: "14-opt-out-and-send-log", en: "Opt-out and send log", pt: "Descadastro e registro de envios" },
+    { id: "15-location-polls-status-profile", en: "Locations, polls, status and profile", pt: "Localização, enquetes, status e perfil" },
     { id: "08-errors", en: "Errors", pt: "Erros" },
     { id: "09-glossary", en: "Glossary", pt: "Glossário" },
     { id: "10-changelog", en: "Changelog", pt: "Novidades" },

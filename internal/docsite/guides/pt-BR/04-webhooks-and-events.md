@@ -50,6 +50,7 @@ Cabeçalhos da requisição: `Content-Type: application/json`, `User-Agent: Fire
 | `label.chat` | Uma conversa ganhou ou perdeu uma etiqueta. |
 | `label.message` | Uma mensagem ganhou ou perdeu uma etiqueta. |
 | `template.status` | Modo Cloud API: a Meta aprovou, recusou ou pausou um template. |
+| `poll.vote` | Alguém votou numa enquete, mudou o voto ou o retirou. |
 | `optout.update` | Um contato entrou na lista de descadastro (enviou uma palavra de parada, ou foi incluído por requisição) ou saiu dela. |
 
 O esquema completo de cada `data` está em **Eventos de webhook**, no menu. Um resumo:
@@ -103,7 +104,7 @@ sozinho: espere um `disconnected` seguido de `connected`.
 - `contacts` (`contact`, `contacts`): uma lista de `{name, vcard}`; os números estão nas linhas
   `TEL` do vCard. `location`: `latitude`, `longitude`, `name`, `address`, `url`, e `live: true`
   para localização em tempo real (só o ponto inicial é entregue). `poll`: `name`, `options`,
-  `selectable` (os votos são criptografados para quem criou a enquete e não são entregues).
+  `selectable` (cada voto chega como o evento `poll.vote`).
 - `replyTo`: quando a mensagem responde a outra, o `id` e o `participant` dela.
 - `rawType`: em `other`, o nome do campo do WhatsApp, para nada chegar calado.
 
@@ -165,6 +166,14 @@ Veja [Etiquetas](12-labels.md).
 ```
 
 `source` é `keyword` (o contato enviou `word`) ou `api`. Veja [Descadastro e registro de envios](14-opt-out-and-send-log.md).
+
+### poll.vote
+
+```json
+{ "pollId": "3EB0A1B2C3D4E5F60718", "name": "Qual dia fica melhor?", "chat": "120363000000000001@g.us", "voter": "100000000000002@lid", "voterPn": "5511900000002@s.whatsapp.net", "fromMe": false, "selected": ["Quarta"] }
+```
+
+Um voto novo substitui o anterior da mesma pessoa; `selected: []` quer dizer que o voto foi retirado. Numa enquete que a API não conhece, `selectedHashes` vem no lugar dos nomes. Veja [Localização, enquetes, status e perfil](15-location-polls-status-profile.md).
 
 ## Conferindo a assinatura
 

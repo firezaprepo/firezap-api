@@ -153,6 +153,8 @@ func withContext(msg *waE2E.Message, ci *waE2E.ContextInfo) *waE2E.Message {
 		msg.ContactsArrayMessage.ContextInfo = ci
 	case msg.StickerMessage != nil:
 		msg.StickerMessage.ContextInfo = ci
+	case msg.LocationMessage != nil:
+		msg.LocationMessage.ContextInfo = ci
 	}
 	return msg
 }

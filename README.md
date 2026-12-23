@@ -78,7 +78,7 @@ Planned for the first releases:
 **Messages**
 - Text, images, video, documents, audio (including voice notes) and stickers
 - Reactions, replies (quoted messages), edit and delete
-- Contact cards (vCard), "typing…" and "recording audio…", mark chats as read
+- Contact cards (vCard), locations and polls (votes arrive as events), "typing…" and "recording audio…", mark chats as read
 - Mention group members — everyone, or a list — in text and media
 - Edit and delete your own recent messages by id alone
 - Delivery and read receipts
@@ -90,6 +90,10 @@ Planned for the first releases:
 - Invite links: create, revoke and join
 - Read group metadata and participant lists, preview an invite link without joining
 - Communities (create, list and link groups) and Channels (list, post text and media)
+
+**Profile and status**
+- Read and change the number's name, about text and photo (and the business details in Cloud API mode)
+- Post text, image and video statuses (24-hour stories) and delete them
 
 **Contacts and calls**
 - Profile photos of contacts, groups and channels
@@ -254,6 +258,12 @@ OpenAPI 3.1 file at `/docs/openapi.json`.
 | `POST` | `/instances/{id}/contacts/check` | Check which numbers are on WhatsApp (up to 20) |
 | `GET` | `/instances/{id}/contacts/{jid}/photo` | Profile photo of a contact, group or channel (`?preview=1` for the thumbnail) |
 | `POST` | `/instances/{id}/messages/contact` | Send one or more contact cards |
+| `POST` | `/instances/{id}/messages/location` | Send a location |
+| `POST` | `/instances/{id}/messages/poll` | Send a poll (votes arrive as `poll.vote`) |
+| `POST` | `/instances/{id}/status` | Post a status (24-hour story) |
+| `DELETE` | `/instances/{id}/status/{messageId}` | Delete a status |
+| `GET` `PUT` | `/instances/{id}/profile` | Read or change the number's profile |
+| `PUT` `DELETE` | `/instances/{id}/profile/photo` | Change or remove the profile photo |
 | `POST` | `/instances/{id}/chats/presence` | Show "typing…" or "recording audio…" in a chat |
 | `POST` | `/instances/{id}/chats/read` | Mark a chat (or some messages) as read |
 | `POST` | `/instances/{id}/calls/reject` | Reject an incoming call |
@@ -329,7 +339,7 @@ Each instance can send events to a URL of your choice:
 | `call.update` | A call rang (`offer`), was answered (`accept`), rejected (`reject`) or ended (`terminate`) — see [Calls](#calls) |
 | `send.paused` | Sending was paused after failed sends in a row (`failures`, `until`, `lastError`) — see [Sending limits](#sending-limits) |
 
-`message.received` carries `sender`/`chat` as WhatsApp sends them — often a LID (`…@lid`), which is not a phone number — plus `senderPn` and, in private chats, `chatPn` with the phone-number JID when it is known. `chatType` says what kind of chat it is: `private`, `group`, `status` (WhatsApp Status), `broadcast` or `newsletter` (a Channel) — filter out the ones you do not handle. Deleted and edited messages arrive with `type` `revoke` or `edit` and the affected message id in `target`; reactions arrive with `type` `reaction`, the emoji in `text` (empty when the reaction was removed) and the message reacted to in `target`. A message that answers an earlier one carries `replyTo` with that message's `id` and `participant`. Contact cards arrive with `type` `contact` (one) or `contacts` (several) and a `contacts` list of `{name, vcard}` — the phone numbers are in the vCard's `TEL` lines; a location arrives with `type` `location` and `location` (`latitude`, `longitude`, `name`, `address`, `url`; `live: true` for a live location, where only its starting point is sent). A video note (round video) arrives as `video` with `media.videoNote: true`. A poll arrives with `type` `poll` and `poll` (`name`, `options`, `selectable`) — votes are encrypted to the poll's creator and are not delivered; an event arrives as `event` and a group invite as `group_invite`, both with the name in `text`. Anything else arrives as `other` with the WhatsApp field name in `rawType`, so nothing is silently lost.
+`message.received` carries `sender`/`chat` as WhatsApp sends them — often a LID (`…@lid`), which is not a phone number — plus `senderPn` and, in private chats, `chatPn` with the phone-number JID when it is known. `chatType` says what kind of chat it is: `private`, `group`, `status` (WhatsApp Status), `broadcast` or `newsletter` (a Channel) — filter out the ones you do not handle. Deleted and edited messages arrive with `type` `revoke` or `edit` and the affected message id in `target`; reactions arrive with `type` `reaction`, the emoji in `text` (empty when the reaction was removed) and the message reacted to in `target`. A message that answers an earlier one carries `replyTo` with that message's `id` and `participant`. Contact cards arrive with `type` `contact` (one) or `contacts` (several) and a `contacts` list of `{name, vcard}` — the phone numbers are in the vCard's `TEL` lines; a location arrives with `type` `location` and `location` (`latitude`, `longitude`, `name`, `address`, `url`; `live: true` for a live location, where only its starting point is sent). A video note (round video) arrives as `video` with `media.videoNote: true`. A poll arrives with `type` `poll` and `poll` (`name`, `options`, `selectable`) — each vote arrives as a `poll.vote` event; an event arrives as `event` and a group invite as `group_invite`, both with the name in `text`. Anything else arrives as `other` with the WhatsApp field name in `rawType`, so nothing is silently lost.
 
 `message.status` carries the message `ids`, the `chat` and the `status`. In a group every participant sends their own receipt, identified by `participant` and `participantPn`; in a private chat, `chatPn` has the phone number when it is known.
 
@@ -607,7 +617,7 @@ the installer). Sign in with the admin key. It lets you:
   default (`5511****21`), with a button to show it.
 - **One instance** — connect by QR code or pairing code, send a test, unlink; the number,
   profile name and account; generate a new API key; webhook URL, secret and failed events
-  (send them again or discard them); automatic rejection of calls; stop words and the opt-out list; the send log; sending activity, including
+  (send them again or discard them); automatic rejection of calls; the number's profile (name, about, photo) and statuses; stop words and the opt-out list; the send log; sending activity, including
   today's count against the daily limits and a pause after failures.
 - **Administration** — the server address and the admin key (masked, with copy), the API
   version and what changed. No billing: the API is free.
@@ -639,7 +649,7 @@ HTTP). Add it to an MCP client with an API key:
 
 Tools: `send_text`, `send_media`, `send_reaction`, `edit_message`, `delete_message`,
 `check_numbers`, `mark_read`, `send_presence`, `list_groups`, `get_group`, `list_labels`,
-`get_chat_labels`, `label_chat`, `send_template`, `send_buttons`, `send_list`, `list_templates`,
+`get_chat_labels`, `label_chat`, `send_template`, `send_buttons`, `send_list`, `list_templates`, `send_location`, `send_poll`, `get_profile`,
 `get_instance` and,
 with the admin key, `list_instances` (every other tool then takes an `instance` argument). Each
 tool runs the same REST route, so the same validation and sending limits apply. Prefer an

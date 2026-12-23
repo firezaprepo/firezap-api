@@ -84,6 +84,9 @@ Use HTTPS: a chave vai em toda requisição.
 | `send_buttons` | `to`, `text`, `buttons` (lista de `id`, `title`), `header`?, `footer`? | `POST /instances/{id}/messages/buttons` |
 | `send_list` | `to`, `text`, `button`, `sections` (lista de `title`?, `rows`), `header`?, `footer`? | `POST /instances/{id}/messages/list` |
 | `list_templates` | | `GET /instances/{id}/templates` |
+| `send_location` | `to`, `latitude`, `longitude`, `name`?, `address`? | `POST /instances/{id}/messages/location` |
+| `send_poll` | `to`, `name`, `options`, `multiple`? | `POST /instances/{id}/messages/poll` |
+| `get_profile` | | `GET /instances/{id}/profile` |
 
 `?` marca argumento opcional. Com a chave de admin, acrescente `instance` (o id da instância) em
 todas as ferramentas, menos `list_instances`. Os argumentos significam o mesmo que os campos da
