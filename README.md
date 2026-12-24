@@ -721,6 +721,7 @@ version, install with `--version X.Y.Z` (or set `FZ_VERSION` in `.env`).
 - [x] **v0.13** — Organize chats (archive, pin, mute, unread, delete), block people, privacy settings
 - [x] **v0.14** — Limits on wrong keys, file memory and event streams; expiring limited keys; revoking them on key rotation
 - [x] **v0.15** — Backup, restore and upgrade guide; `install.sh --update --version`
+- [x] **v0.16** — Cloud API token and app secret encrypted in the database (`FZ_DATA_KEY`)
 - [ ] **v1.0** — Production hardening
 
 Ideas and priorities are discussed in [Issues](https://github.com/firezaprepo/firezap-api/issues).

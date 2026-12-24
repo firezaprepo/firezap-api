@@ -11,6 +11,21 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.16.0 — 2026-12-24
+
+### Security
+
+- The Cloud API access token and app secret are stored encrypted (AES-256-GCM) when `FZ_DATA_KEY`
+  is set; at start the server encrypts what was stored before. An instance whose secrets the key
+  cannot decrypt comes up offline with an error saying so, until both are sent again. See
+  [Encrypting the Meta secrets](11-configuration.md).
+- Going back to an older version needs the Cloud API token and secret sent again.
+
+### Added
+
+- `FZ_DATA_KEY`, and `FZ_DATA_KEY_OLD` to change the key. `install.sh` generates the key on install
+  and adds one on `--update`.
+
 ## 0.15.0 — 2026-12-24
 
 ### Added

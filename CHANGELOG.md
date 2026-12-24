@@ -7,6 +7,8 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-24
+
 ### Security
 - The Cloud API access token and app secret are stored encrypted (AES-256-GCM) when `FZ_DATA_KEY`
   is set, so a copy of the database alone, such as a leaked backup, does not reveal them. At start
@@ -381,6 +383,7 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - `chatType` in `message.received`; `senderPn`/`chatPn` with the phone number when WhatsApp uses a
   LID; webhook address policy against SSRF.
 
+[0.16.0]: https://github.com/firezaprepo/firezap-api/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/firezaprepo/firezap-api/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/firezaprepo/firezap-api/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/firezaprepo/firezap-api/compare/v0.13.2...v0.14.0

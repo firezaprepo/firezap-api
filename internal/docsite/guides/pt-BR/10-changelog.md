@@ -12,6 +12,22 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.16.0 — 24/12/2026
+
+### Segurança
+
+- O token de acesso e a chave secreta do app do modo Cloud API ficam cifrados (AES-256-GCM) quando
+  a `FZ_DATA_KEY` está definida; ao subir, o servidor cifra o que estava gravado antes. Uma
+  instância cujos segredos a chave não decifra sobe fora do ar com um erro dizendo isso, até os
+  dois serem enviados de novo. Veja [Cifra dos segredos da Meta](11-configuration.md).
+- Voltar para uma versão mais velha exige enviar de novo o token e a chave secreta do modo Cloud
+  API.
+
+### Novo
+
+- `FZ_DATA_KEY`, e `FZ_DATA_KEY_OLD` para trocar a chave. O `install.sh` gera a chave na
+  instalação e acrescenta uma no `--update`.
+
 ## 0.15.0 — 24/12/2026
 
 ### Novo
