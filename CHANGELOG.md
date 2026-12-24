@@ -7,6 +7,8 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-24
+
 ### Added
 
 - Every error body carries `code`, a stable name of the error (`not_connected`, `opted_out`,
@@ -399,6 +401,7 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - `chatType` in `message.received`; `senderPn`/`chatPn` with the phone number when WhatsApp uses a
   LID; webhook address policy against SSRF.
 
+[0.17.0]: https://github.com/firezaprepo/firezap-api/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/firezaprepo/firezap-api/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/firezaprepo/firezap-api/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/firezaprepo/firezap-api/compare/v0.14.0...v0.14.1

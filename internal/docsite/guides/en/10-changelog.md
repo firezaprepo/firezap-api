@@ -11,6 +11,23 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.17.0 — 2026-12-24
+
+### Added
+
+- Every error body carries `code`, a stable name of the error (`not_connected`, `opted_out`,
+  `rate_limited`, `cloud_locked`…), next to the message. Branch on the code, not on the message.
+  The list is in [Errors](08-errors.md#error-codes).
+- Guide [Versions and compatibility](18-versions-and-compatibility.md): what stays stable from
+  v1.0 on.
+
+### Changed
+
+- An unknown route, or a known route with another method, answers the JSON error body
+  (`not_found`, `method_not_allowed` with `Allow`) instead of plain text.
+- A `400` for a body that is not valid says what is wrong (`unknown field "texto"`, `"to" must be
+  a string`, `the body is empty`).
+
 ## 0.16.0 — 2026-12-24
 
 ### Security

@@ -740,6 +740,7 @@ ficar numa versão, instale com `--version X.Y.Z` (ou defina `FZ_VERSION` no `.e
 - [x] **v0.14** — Freio para chaves erradas, limite de memória para arquivos e de fluxos de eventos; chaves limitadas com validade e revogadas junto na troca de chave
 - [x] **v0.15** — Guia de backup, restauração e atualização; `install.sh --update --version`
 - [x] **v0.16** — Token e chave secreta do modo Cloud API cifrados no banco (`FZ_DATA_KEY`)
+- [x] **v0.17** — Códigos de erro estáveis (`code` em todo erro) e o guia de versões e compatibilidade
 - [ ] **v1.0** — Ajustes para produção
 
 Ideias e prioridades são discutidas nas [Issues](https://github.com/firezaprepo/firezap-api/issues).

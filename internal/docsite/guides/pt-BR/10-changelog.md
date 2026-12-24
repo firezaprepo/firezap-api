@@ -12,6 +12,23 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.17.0 — 24/12/2026
+
+### Novo
+
+- Todo corpo de erro traz `code`, o nome estável do erro (`not_connected`, `opted_out`,
+  `rate_limited`, `cloud_locked`…), junto da mensagem. Decida pelo código, não pela mensagem. A
+  lista está em [Erros](08-errors.md#codigos-de-erro).
+- Guia [Versões e compatibilidade](18-versions-and-compatibility.md): o que fica estável a partir
+  da v1.0.
+
+### Mudou
+
+- Uma rota inexistente, ou uma rota conhecida com outro método, responde com o corpo JSON de erro
+  (`not_found`, `method_not_allowed` com `Allow`) em vez de texto puro.
+- Um `400` de corpo inválido diz o que está errado (`unknown field "texto"`, `"to" must be a
+  string`, `the body is empty`).
+
 ## 0.16.0 — 24/12/2026
 
 ### Segurança
