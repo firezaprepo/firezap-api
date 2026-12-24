@@ -65,8 +65,9 @@ esses chats:
 - envio, reação, edição, exclusão, "digitando…" ou confirmação de leitura para outro chat responde
   `403`;
 - `contacts/check` só aceita números da lista;
-- `GET /instances/{id}/groups` lista só os grupos permitidos, e uma rota de grupo sobre outro grupo
-  responde `403`;
+- `GET /instances/{id}/groups` e os grupos de uma comunidade listam só os grupos permitidos, e uma
+  rota de grupo sobre outro grupo responde `403`;
+- `GET /instances/{id}/labels` conta, em cada etiqueta, só os chats da chave;
 - os eventos ao vivo de outros chats ficam fora do fluxo (eventos que não citam chat, como mudanças
   de conexão, continuam chegando);
 - `GET /instances/{id}/newsletters` é recusada, porque não dá para restringi-la a alguns chats.
@@ -74,10 +75,19 @@ esses chats:
 Os números batem em qualquer formato e com ou sem o nono dígito. Sem `chats`, a chave alcança todos
 os chats.
 
-Até 20 chaves limitadas por instância. `GET /instances/{id}/keys` lista as chaves (nunca a chave em
-si, com a última vez que cada uma foi usada) e `DELETE /instances/{id}/keys/{keyId}` revoga uma na
-hora. O painel tem as mesmas ações na página da instância, em **Chaves limitadas**. Apagar a
-instância apaga as chaves dela; trocar a chave da instância não mexe nelas.
+**Validade.** `expiresAt` (RFC 3339, até 10 anos à frente) faz a chave parar de funcionar sozinha:
+daí em diante ela responde `401`, como uma chave desconhecida. Serve para dar a um prestador ou a um
+teste sem precisar lembrar de revogar. Sem `expiresAt` a chave não vence.
+
+```json
+{ "name": "Agência da campanha", "access": "send", "expiresAt": "2027-03-31T23:59:59Z" }
+```
+
+Até 20 chaves limitadas por instância, contando as vencidas até serem revogadas.
+`GET /instances/{id}/keys` lista as chaves (nunca a chave em si, com a última vez que cada uma foi
+usada e o `expiresAt`) e `DELETE /instances/{id}/keys/{keyId}` revoga uma na hora. O painel tem as
+mesmas ações na página da instância, em **Chaves limitadas**. Apagar a instância apaga as chaves
+dela; trocar a chave da instância as mantém, a menos que você peça o contrário (abaixo).
 
 ## A chave aparece uma vez só
 
@@ -96,7 +106,19 @@ curl -X POST https://api.example.com/instances/meu-numero/key \
 { "apiKey": "fzk_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", "note": "Save the apiKey now: it is shown only once. The previous key no longer works." }
 ```
 
-A chave anterior para de funcionar na hora. O painel tem a mesma ação na página da instância.
+A chave anterior para de funcionar na hora. As chaves limitadas continuam valendo. **Depois de um
+vazamento**, revogue-as no mesmo passo: quem tinha a chave antiga pode ter criado chaves limitadas
+próprias.
+
+```bash
+curl -X POST https://api.example.com/instances/meu-numero/key \
+  -H "Authorization: Bearer $FZ_ADMIN_KEY" \
+  -H "Content-Type: application/json" -d '{"revokeKeys": true}'
+```
+
+A resposta traz então `revokedKeys`, quantas foram revogadas. O segredo do webhook não muda: defina
+um novo com `PUT /instances/{id}/webhook` também. O painel tem a mesma ação na página da instância,
+com uma caixa para revogar as chaves limitadas.
 
 A chave de admin se troca mudando `FZ_ADMIN_KEY` e reiniciando o servidor.
 
@@ -109,6 +131,16 @@ A chave de admin se troca mudando `FZ_ADMIN_KEY` e reiniciando o servidor.
 | `401` | `{"error": "invalid API key for this instance"}` | Chave desconhecida, ou chave de **outra** instância. |
 | `403` | `{"error": "this key can only read"}` (ou `… read and send messages`) | Chave limitada numa rota que exige mais acesso. |
 | `403` | `{"error": "this key cannot reach this chat"}` | Chave limitada num chat que não está nos `chats` dela. |
+| `429` | `{"error": "too many wrong API keys from this address: try again in 15 minutes"}` | O endereço mandou 10 chaves erradas em 10 minutos (abaixo). |
+
+**Chaves erradas.** Um endereço que manda 10 chaves erradas em 10 minutos recebe `429`, com
+`Retry-After`, durante 15 minutos, sem a chave ser conferida. Um endereço que usou uma chave certa
+nas últimas 24 horas nunca é bloqueado: o servidor de uma integração continua funcionando mesmo que
+um script esquecido ao lado dele ainda mande uma chave velha. Atrás do proxy do instalador (Caddy,
+ou nginx com `$proxy_add_x_forwarded_for`) o endereço é o do cliente, lido da última entrada do
+`X-Forwarded-For`; endereços IPv6 contam pelo /64. As chaves de instância são valores aleatórios
+longos, impossíveis de adivinhar; isto protege sobretudo a chave de admin, que é escolhida por uma
+pessoa.
 
 A resposta é a mesma para chave desconhecida e para chave de outra instância, para quem tem uma
 chave não descobrir quais outras instâncias existem. Pelo mesmo motivo, uma chave de instância num

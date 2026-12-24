@@ -29,8 +29,10 @@ A única exceção é a recusa pelos limites de envio, que traz também `retryAf
 | `413 Payload Too Large` | O corpo da requisição passa de 1 MB, ou o arquivo passa de `MEDIA_MAX_MB`. | Mande um arquivo menor. |
 | `422 Unprocessable Entity` | O número não está no WhatsApp (testado com e sem o nono dígito). | Tire da sua lista. Vários seguidos pausam o envio (veja [Limites de envio](06-sending-limits.md)). |
 | `429 Too Many Requests` | Um limite de envio segurou a requisição (fila cheia, ritmo, limite diário, pausa depois de falhas) e **nada foi enviado**. Também quando o próprio WhatsApp limita uma ação de grupo (aí `retryAfter` é 60). | Espere `Retry-After` segundos (cabeçalho) / `retryAfter` (corpo) e mande de novo. |
+| `429 Too Many Requests` (outros) | 10 chaves erradas do endereço em 10 minutos (bloqueado por 15, veja [Autenticação](03-authentication.md)); ou a chave já tem 10 fluxos de eventos abertos (200 no servidor). | Corrija a chave e espere o `Retry-After`; feche um fluxo de eventos. |
 | `500 Internal Server Error` | Erro inesperado. Os detalhes vão para o log do servidor, não para a resposta. | Tente mais tarde; confira o log do servidor. |
 | `502 Bad Gateway` | O WhatsApp não aceitou a mensagem (`WhatsApp did not accept the message: …`). | Ela pode ter chegado ou não; confira antes de reenviar. Vários seguidos pausam o envio. |
+| `503 Service Unavailable` | O servidor está ocupado com arquivos grandes (`MEDIA_MEMORY_MB` em uso) e a requisição esperou um minuto. Nada foi feito. | Tente de novo depois do `Retry-After`. |
 | `504 Gateway Timeout` | A operação passou do tempo (o WhatsApp não respondeu a tempo). | Tente mais tarde. |
 
 ## Erros que não são erros

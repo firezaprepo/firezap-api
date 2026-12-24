@@ -218,6 +218,7 @@ Toda a configuração vem de variáveis de ambiente (`.env`). A lista completa v
 | `PUBLIC_URL` | Endereço público da API como os clientes a alcançam; informado por `GET /` e usado pelo painel nos endereços da API e do MCP | — |
 | `PANEL_URL` | Endereço do painel; a raiz `/` dele abre o painel (que também fica sempre em `/dashboard/`) | — |
 | `MEDIA_MAX_MB` | Maior arquivo enviado ou baixado, em MB (1 a 100). O arquivo fica na memória durante o envio | `16` |
+| `MEDIA_MEMORY_MB` | Memória que as requisições com arquivo podem ocupar ao mesmo tempo, em MB (64 a 65536); passando disso, esperam umas pelas outras | `512` |
 | `SEND_MIN_INTERVAL_MS` | Tempo mínimo entre duas mensagens da mesma instância, em milissegundos | `1000` |
 | `SEND_MAX_PER_MINUTE` | Máximo de mensagens que uma instância envia em quaisquer 60 segundos (`0` = sem limite) | `30` |
 | `SEND_MAX_PER_HOUR` | Máximo de mensagens que uma instância envia em quaisquer 60 minutos (`0` = sem limite) | `600` |
@@ -258,8 +259,8 @@ em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`.
 | `POST` | `/instances/{id}/pair` | Conectar com código de pareamento (número de telefone) |
 | `POST` | `/instances/{id}/logout` | Desconectar o número |
 | `DELETE` | `/instances/{id}` | Apagar a instância |
-| `POST` | `/instances/{id}/key` | Gerar uma nova chave de API para a instância (chave de admin; a antiga para de funcionar na hora; aparece uma única vez) |
-| `GET` `POST` | `/instances/{id}/keys` | Listar ou criar chaves limitadas (`read` ou `send`, se quiser só alguns chats) |
+| `POST` | `/instances/{id}/key` | Gerar uma nova chave de API para a instância (chave de admin; a antiga para de funcionar na hora; aparece uma única vez; `{"revokeKeys": true}` revoga também as chaves limitadas) |
+| `GET` `POST` | `/instances/{id}/keys` | Listar ou criar chaves limitadas (`read` ou `send`, se quiser só alguns chats e com validade) |
 | `DELETE` | `/instances/{id}/keys/{keyId}` | Revogar uma chave limitada |
 | `POST` | `/instances/{id}/messages/text` | Enviar mensagem de texto |
 | `POST` | `/instances/{id}/contacts/check` | Conferir quais números estão no WhatsApp (até 20) |

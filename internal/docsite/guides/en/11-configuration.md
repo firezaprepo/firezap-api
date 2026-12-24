@@ -29,6 +29,7 @@ variable.
 | Variable | Default | Description |
 |---|---|---|
 | `MEDIA_MAX_MB` | `16` | Largest file sent or downloaded, in MB (1 to 100). Files are held in memory while sent. |
+| `MEDIA_MEMORY_MB` | `512` | Memory that requests carrying files may hold at once, in MB (64 to 65536). Each holds about twice its body, a download the largest file; past it, they wait for each other (up to a minute, then `503`). Small images barely count. |
 
 ## Webhooks
 

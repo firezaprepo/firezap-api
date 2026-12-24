@@ -293,11 +293,16 @@ func (s *Server) mcpAuth(w http.ResponseWriter, r *http.Request) (mcpCaller, boo
 		writeError(w, http.StatusUnauthorized, "missing API key")
 		return mcpCaller{}, false
 	}
+	if s.refuseBlocked(w, r) {
+		return mcpCaller{}, false
+	}
 	if auth.Equal(token, s.adminKey) {
+		s.guard.ok(clientAddr(r))
 		return mcpCaller{admin: true, header: header, scope: caller{full: true}}, true
 	}
 	rec, err := s.store.GetByKeyHash(r.Context(), auth.HashKey(token))
 	if err == nil {
+		s.guard.ok(clientAddr(r))
 		return mcpCaller{instance: rec.ID, header: header, scope: caller{full: true}}, true
 	}
 	if !errors.Is(err, store.ErrNotFound) {
@@ -308,9 +313,11 @@ func (s *Server) mcpAuth(w http.ResponseWriter, r *http.Request) (mcpCaller, boo
 	// behind the tools enforce its limits on every call.
 	k, kerr := s.store.KeyByHash(r.Context(), auth.HashKey(token))
 	if kerr != nil {
+		s.authFailed(r)
 		writeError(w, http.StatusUnauthorized, "invalid API key")
 		return mcpCaller{}, false
 	}
+	s.guard.ok(clientAddr(r))
 	return mcpCaller{instance: k.Instance, header: header, scope: caller{keyID: k.ID, access: k.Access, chats: k.Chats}}, true
 }
 

@@ -4,7 +4,7 @@
     "title": "FireZAP API",
     "version": "0.13.2",
     "summary": "Open-source, self-hosted WhatsApp HTTP API.",
-    "description": "Connect WhatsApp numbers (instances) to your own systems, as a linked device (Web mode, QR code) or through Meta's official Cloud API (Cloud API mode), behind the same routes: send and receive messages, groups, communities, channels, webhooks, a live event monitor and an MCP server. Requests and answers are JSON unless noted. Authentication: `Authorization: Bearer <key>` with the admin key (`FZ_ADMIN_KEY`) or an instance key.",
+    "description": "Connect WhatsApp numbers (instances) to your own systems, as a linked device (Web mode, QR code) or through Meta's official Cloud API (Cloud API mode), behind the same routes: send and receive messages, groups, communities, channels, webhooks, a live event monitor and an MCP server. Requests and answers are JSON unless noted. Authentication: `Authorization: Bearer <key>` with the admin key (`FZ_ADMIN_KEY`) or an instance key. An address that sends 10 wrong keys within 10 minutes is answered `429` for 15 minutes, unless it used a right key in the last 24 hours (see the Authentication guide).",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -486,7 +486,7 @@
           "Instances (administration)"
         ],
         "summary": "Generate a new instance key",
-        "description": "Replaces the instance key. The previous key stops working at once; the new one is shown only in this answer.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
+        "description": "Replaces the instance key. The previous key stops working at once; the new one is shown only in this answer. Limited keys and the webhook secret keep working, unless the body asks `{\"revokeKeys\": true}`: then every limited key of the instance is revoked too. Do that after a leak, since whoever held the old key may have created limited keys of their own. The body is optional.\n\n**Auth:** admin key (`FZ_ADMIN_KEY`).",
         "x-auth": "admin",
         "security": [
           {
@@ -513,6 +513,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
           "401": {
             "$ref": "#/components/responses/AdminUnauthorized"
           },
@@ -521,6 +524,19 @@
           },
           "500": {
             "$ref": "#/components/responses/Internal"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateKeyRequest"
+              },
+              "example": {
+                "revokeKeys": true
+              }
+            }
           }
         }
       }
@@ -1422,6 +1438,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "429": {
+            "$ref": "#/components/responses/TooManyStreams"
+          },
           "500": {
             "$ref": "#/components/responses/Internal"
           }
@@ -1474,6 +1493,9 @@
           },
           "401": {
             "$ref": "#/components/responses/AdminUnauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyStreams"
           },
           "500": {
             "$ref": "#/components/responses/Internal"
@@ -1643,6 +1665,9 @@
           },
           "502": {
             "$ref": "#/components/responses/SendFailed"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
           },
           "504": {
             "$ref": "#/components/responses/Timeout"
@@ -3415,6 +3440,9 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          },
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
@@ -3578,7 +3606,7 @@
           "Groups & communities"
         ],
         "summary": "Groups of a community",
-        "description": "**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
+        "description": "The groups of a community. A key limited to some chats sees only the groups among them.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "security": [
           {
@@ -3879,6 +3907,9 @@
           "500": {
             "$ref": "#/components/responses/Internal"
           },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          },
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
@@ -4073,7 +4104,7 @@
           "Instances (administration)"
         ],
         "summary": "Create a limited key",
-        "description": "Limited keys are extra keys of one instance with less power than its own key: `read` or `send` access, optionally only some chats. Give one to each integration or AI agent and revoke it alone. They never connect, unlink, change the webhook or settings, change groups or manage keys. See the Authentication guide. Up to 20 keys per instance. The key is returned once.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
+        "description": "Limited keys are extra keys of one instance with less power than its own key: `read` or `send` access, optionally only some chats. Give one to each integration or AI agent and revoke it alone. They never connect, unlink, change the webhook or settings, change groups or manage keys. See the Authentication guide. Up to 20 keys per instance; `expiresAt` makes a key stop working by itself. The key is returned once.\n\n**Auth:** admin key, or the key of this instance (limited keys are refused).",
         "x-auth": "instance",
         "x-scope": "manage",
         "security": [
@@ -4204,7 +4235,7 @@
           "Labels (WhatsApp Business)"
         ],
         "summary": "List the labels",
-        "description": "The labels of this number, from the API's copy: it answers while the number is offline too. `syncedAt` is `null` until the first full read from WhatsApp has finished.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
+        "description": "The labels of this number, from the API's copy: it answers while the number is offline too. `syncedAt` is `null` until the first full read from WhatsApp has finished. For a key limited to some chats, `chats` counts only its chats.\n\n**Auth:** admin key, the key of this instance, or a limited key (`read` or `send`).",
         "x-auth": "instance",
         "x-scope": "read",
         "security": [
@@ -6335,6 +6366,9 @@
           "502": {
             "$ref": "#/components/responses/SendFailed"
           },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          },
           "504": {
             "$ref": "#/components/responses/Timeout"
           }
@@ -6634,6 +6668,9 @@
           },
           "502": {
             "$ref": "#/components/responses/SendFailed"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
           }
         }
       },
@@ -8607,6 +8644,11 @@
           "note": {
             "type": "string",
             "example": "Save the apiKey now: it is shown only once. The previous key no longer works."
+          },
+          "revokedKeys": {
+            "type": "integer",
+            "description": "With `revokeKeys`: how many limited keys were revoked.",
+            "example": 2
           }
         }
       },
@@ -10335,6 +10377,14 @@
             ],
             "format": "date-time",
             "description": "Updated at most once a minute."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the key stops working by itself; null: never. An expired key stays on the list (and counts toward the 20) until revoked."
           }
         }
       },
@@ -10379,6 +10429,12 @@
               "type": "string"
             },
             "description": "Only these chats: phone numbers (any format; with or without the Brazilian ninth digit) or group JIDs. Empty or absent: every chat."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Optional: when the key stops working by itself (RFC 3339, at least a minute and at most 10 years ahead). Absent: never expires.",
+            "example": "2027-03-31T23:59:59Z"
           }
         }
       },
@@ -11965,6 +12021,16 @@
             "$ref": "#/components/schemas/Privacy"
           }
         }
+      },
+      "RotateKeyRequest": {
+        "type": "object",
+        "properties": {
+          "revokeKeys": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also revoke every limited key of the instance."
+          }
+        }
       }
     },
     "responses": {
@@ -11982,7 +12048,7 @@
         }
       },
       "Unauthorized": {
-        "description": "Missing or wrong key. An instance key for another instance gets the same answer as an unknown key.",
+        "description": "Missing or wrong key. An instance key for another instance gets the same answer as an unknown key. After 10 wrong keys within 10 minutes, the address is answered `429` for 15 minutes instead (unless it used a right key in the last 24 hours).",
         "content": {
           "application/json": {
             "schema": {
@@ -11995,7 +12061,7 @@
         }
       },
       "AdminUnauthorized": {
-        "description": "Missing or wrong admin key.",
+        "description": "Missing or wrong admin key. After 10 wrong keys within 10 minutes, the address is answered `429` for 15 minutes instead (unless it used a right key in the last 24 hours).",
         "content": {
           "application/json": {
             "schema": {
@@ -12273,6 +12339,40 @@
                   "error": "the contact opted out: 5511900000002@s.whatsapp.net asked not to get messages from this number; they stay on the opt-out list until they send an opt-in word or are removed with DELETE /instances/{id}/optouts/{chat}"
                 }
               }
+            }
+          }
+        }
+      },
+      "Busy": {
+        "description": "The server is busy with large files (the memory set by `MEDIA_MEMORY_MB` is in use) and this request waited a minute without room. Nothing was done: try again.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "the server is busy with large files: try again in a moment"
+            }
+          }
+        }
+      },
+      "TooManyStreams": {
+        "description": "This key already has 10 open event streams, or the server has 200. Close one first.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "too many open event streams (at most 10 per key and 200 in all): close one first"
             }
           }
         }

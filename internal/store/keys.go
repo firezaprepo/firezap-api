@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS fz_api_keys (
 	last_used_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS fz_api_keys_instance_idx ON fz_api_keys (instance_id);
+ALTER TABLE fz_api_keys ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
 `
 
 // ErrKeyNotFound is returned when a scoped key does not exist.
@@ -38,16 +39,17 @@ type APIKey struct {
 	Chats      []string   `json:"chats"`  // empty: every chat
 	CreatedAt  time.Time  `json:"createdAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`
+	ExpiresAt  *time.Time `json:"expiresAt"` // nil: never expires
 	hash       string
 }
 
 // chats is read as JSON: database/sql has no array type.
-const keyColumns = `id, instance_id, name, key_hash, access, array_to_json(chats)::text, created_at, last_used_at`
+const keyColumns = `id, instance_id, name, key_hash, access, array_to_json(chats)::text, created_at, last_used_at, expires_at`
 
 func scanKey(row interface{ Scan(...any) error }) (APIKey, error) {
 	var k APIKey
 	var raw string
-	err := row.Scan(&k.ID, &k.Instance, &k.Name, &k.hash, &k.Access, &raw, &k.CreatedAt, &k.LastUsedAt)
+	err := row.Scan(&k.ID, &k.Instance, &k.Name, &k.hash, &k.Access, &raw, &k.CreatedAt, &k.LastUsedAt, &k.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return k, ErrKeyNotFound
 	}
@@ -94,8 +96,8 @@ func (s *Store) CreateKey(ctx context.Context, k APIKey, hash string, limit int)
 		return ErrTooManyKeys
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO fz_api_keys (id, instance_id, name, key_hash, access, chats) VALUES ($1, $2, $3, $4, $5, $6)`,
-		k.ID, k.Instance, k.Name, hash, k.Access, chats); err != nil { // pgx encodes []string as text[]
+		`INSERT INTO fz_api_keys (id, instance_id, name, key_hash, access, chats, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		k.ID, k.Instance, k.Name, hash, k.Access, chats, k.ExpiresAt); err != nil { // pgx encodes []string as text[]
 		return err
 	}
 	return tx.Commit()
@@ -119,9 +121,19 @@ func (s *Store) Keys(ctx context.Context, instanceID string) ([]APIKey, error) {
 	return out, rows.Err()
 }
 
-// KeyByHash returns the scoped key with this hash.
+// KeyByHash returns the scoped key with this hash, unless it has expired.
 func (s *Store) KeyByHash(ctx context.Context, hash string) (APIKey, error) {
-	return scanKey(s.db.QueryRowContext(ctx, `SELECT `+keyColumns+` FROM fz_api_keys WHERE key_hash = $1`, hash))
+	return scanKey(s.db.QueryRowContext(ctx, `SELECT `+keyColumns+` FROM fz_api_keys
+		WHERE key_hash = $1 AND (expires_at IS NULL OR expires_at > now())`, hash))
+}
+
+// DeleteKeys revokes every scoped key of an instance and returns how many there were.
+func (s *Store) DeleteKeys(ctx context.Context, instanceID string) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM fz_api_keys WHERE instance_id = $1`, instanceID)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // DeleteKey revokes a scoped key of an instance.

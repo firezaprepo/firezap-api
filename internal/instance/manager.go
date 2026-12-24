@@ -112,6 +112,7 @@ type runtime struct {
 
 	labelCheck atomic.Bool // the labels were checked (and synced if needed) on this connection (labels.go)
 	blocks     blockBook   // the blocklist as last seen, to tell who changed (privacy.go)
+	optReplies replyGate   // when each contact last got a stop/opt-in confirmation (optout.go)
 
 	cloud *cloudState // set in Cloud API mode (cloud.go); guarded by mu
 

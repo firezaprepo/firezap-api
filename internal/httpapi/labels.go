@@ -14,6 +14,24 @@ func (s *Server) listLabels(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// A key limited to some chats sees how many of ITS chats carry each label: the total would
+	// tell it about chats it cannot reach.
+	if c := callerOf(r); !c.full && len(c.chats) > 0 {
+		for i, l := range list.Labels {
+			chats, err := s.manager.LabelChats(r.Context(), r.PathValue("id"), l.ID)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			n := 0
+			for _, ch := range chats {
+				if c.allowsAny(ch.Chat, ch.ChatPn) {
+					n++
+				}
+			}
+			list.Labels[i].Chats = n
+		}
+	}
 	writeJSON(w, http.StatusOK, list)
 }
 

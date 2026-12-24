@@ -1,3 +1,10 @@
+# For development and quick tests. It builds the image from this folder and publishes the API
+# on port 8080 of EVERY network interface, over plain HTTP: anyone who can reach the machine
+# reaches the API, and the keys travel unencrypted.
+#
+# On a server, use install.sh or deploy/docker-compose.yml instead: the API listens only on
+# 127.0.0.1 and Caddy (or your own web server) serves it over HTTPS. If you run this file on a
+# server anyway, close port 8080 in the firewall and put a proxy with HTTPS in front of it.
 services:
   postgres:
     image: postgres:17-alpine

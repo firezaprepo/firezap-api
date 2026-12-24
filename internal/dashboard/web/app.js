@@ -795,12 +795,18 @@ function createDialog() {
 // working at once, so it asks for the instance id like a delete does.
 function rotateKeyDialog(i) {
   const typed = el("input", { id: "f-confirm", autocomplete: "off", spellcheck: "false" });
+  const revoke = el("input", { id: "f-revoke-keys", type: "checkbox" });
   openDialog(t("rotateKeyTitle", { id: i.id }),
     el("p", { class: "notice" }, t("rotateKeyWarn")),
-    form([field("f-confirm", t("typeToConfirm", { id: i.id }), typed)], t("rotateKey"), async () => {
+    form([
+      field("f-confirm", t("typeToConfirm", { id: i.id }), typed),
+      el("div", { class: "check" }, revoke, el("label", { for: "f-revoke-keys" }, t("rotateRevokeKeys"))),
+      el("p", { class: "muted small" }, t("rotateRevokeKeysHelp")),
+    ], t("rotateKey"), async () => {
       if (typed.value.trim() !== i.id) throw new Error(t("typeToConfirm", { id: i.id }));
-      const res = await api("POST", inst(i.id) + "/key");
+      const res = await api("POST", inst(i.id) + "/key", revoke.checked ? { revokeKeys: true } : undefined);
       openDialog(t("rotateKeyTitle", { id: i.id }), el("p", { class: "notice" }, t("apiKeyOnce")), secretBox(res.apiKey),
+        ...(revoke.checked ? [el("p", { class: "muted small" }, t("rotateKeysRevoked", { n: String(res.revokedKeys || 0) }))] : []),
         el("button", { class: "primary", onclick: closeDialog }, t("done")));
     }));
 }
@@ -811,6 +817,11 @@ async function keysDialog(i) {
   try { data = await api("GET", inst(i.id) + "/keys"); } catch (e) { toast(e.message); return; }
   const keys = (data && data.keys) || [];
   const when = (v) => (v ? new Date(v).toLocaleString(lang) : t("never"));
+  const expiry = (k) => {
+    if (!k.expiresAt) return t("keyNoExpiry");
+    const at = new Date(k.expiresAt);
+    return at <= new Date() ? t("keyExpired", { t: at.toLocaleString(lang) }) : t("keyExpires", { t: at.toLocaleString(lang) });
+  };
   const revoke = async (k) => {
     if (!window.confirm(t("keyConfirmRevoke", { name: k.name }))) return;
     try { await api("DELETE", inst(i.id) + "/keys/" + encodeURIComponent(k.id)); toast(t("keyRevoked")); keysDialog(i); } catch (e) { toast(e.message); }
@@ -825,7 +836,7 @@ async function keysDialog(i) {
           el("button", { class: "small-btn danger", onclick: () => revoke(k) }, t("keyRevoke"))),
         el("div", { class: "muted small" },
           (k.chats && k.chats.length ? t("keyChats", { list: k.chats.map(shownChat).join(", ") }) : t("keyAllChats")),
-          " · ", t("keyLastUsed", { t: when(k.lastUsedAt) }))))) : el("p", {}, t("noScopedKeys")),
+          " · ", t("keyLastUsed", { t: when(k.lastUsedAt) }), " · ", expiry(k))))) : el("p", {}, t("noScopedKeys")),
     el("div", { class: "row" },
       el("button", { class: "primary", onclick: () => newKeyDialog(i) }, t("newScopedKey")),
       el("button", { onclick: closeDialog }, t("done"))));
@@ -1032,19 +1043,27 @@ function templateTestDialog(i, tp) {
 // Numbers as the privacy setting shows them; group JIDs as they are.
 function shownChat(c) { return c.includes("@") ? c : shownPhone(c); }
 
+const KEY_EXPIRY_DAYS = [7, 30, 90, 365];
+
 function newKeyDialog(i) {
   const name = el("input", { id: "f-key-name", required: true, maxlength: "80", autocomplete: "off" });
   const access = el("select", { id: "f-key-access" },
     el("option", { value: "read" }, t("accessRead")),
     el("option", { value: "send" }, t("accessSend")));
   const chats = el("textarea", { id: "f-key-chats", rows: "4", spellcheck: "false" });
+  const days = el("select", { id: "f-key-expiry" },
+    el("option", { value: "" }, t("keyNoExpiry")),
+    ...KEY_EXPIRY_DAYS.map((d) => el("option", { value: String(d) }, t("keyExpiryDays", { n: String(d) }))));
   openDialog(t("newScopedKey"), form([
     field("f-key-name", t("keyName"), name, t("keyNameHelp")),
     field("f-key-access", t("keyAccess"), access, t("keyAccessHelp")),
     field("f-key-chats", t("keyChatsField"), chats, t("keyChatsHelp")),
+    field("f-key-expiry", t("keyExpiry"), days, t("keyExpiryHelp")),
   ], t("create"), async () => {
     const list = chats.value.split(/[\s,;]+/).map((c) => c.trim()).filter(Boolean);
-    const res = await api("POST", inst(i.id) + "/keys", { name: name.value.trim(), access: access.value, chats: list });
+    const body = { name: name.value.trim(), access: access.value, chats: list };
+    if (days.value) body.expiresAt = new Date(Date.now() + Number(days.value) * 86400000).toISOString();
+    const res = await api("POST", inst(i.id) + "/keys", body);
     openDialog(t("newScopedKey"), el("p", { class: "notice" }, t("apiKeyOnce")), secretBox(res.apiKey),
       el("div", { class: "row" },
         el("button", { class: "primary", onclick: () => keysDialog(i) }, t("done"))));

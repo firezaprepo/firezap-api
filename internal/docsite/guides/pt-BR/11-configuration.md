@@ -29,6 +29,7 @@ mensagem que diz qual é a variável.
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `MEDIA_MAX_MB` | `16` | Maior arquivo enviado ou baixado, em MB (de 1 a 100). Os arquivos ficam em memória durante o envio. |
+| `MEDIA_MEMORY_MB` | `512` | Memória que as requisições com arquivo podem ocupar ao mesmo tempo, em MB (de 64 a 65536). Cada uma ocupa cerca de duas vezes o corpo, um download o maior arquivo; passando disso, elas esperam umas pelas outras (até um minuto, depois `503`). Imagens pequenas quase não contam. |
 
 ## Webhooks
 

@@ -216,6 +216,7 @@ All settings come from environment variables (`.env`). The full list will live i
 | `PUBLIC_URL` | Public address of the API as clients reach it; reported by `GET /` and used by the dashboard for the API and MCP addresses | — |
 | `PANEL_URL` | Address of the dashboard; its `/` opens the dashboard (it is also always at `/dashboard/`) | — |
 | `MEDIA_MAX_MB` | Largest file sent or downloaded, in MB (1 to 100). Files are held in memory while sent | `16` |
+| `MEDIA_MEMORY_MB` | Memory requests carrying files may hold at once, in MB (64 to 65536); past it they wait for each other | `512` |
 | `SEND_MIN_INTERVAL_MS` | Minimum time between two messages of the same instance, in milliseconds | `1000` |
 | `SEND_MAX_PER_MINUTE` | Most messages one instance sends in any 60 seconds (`0` = no limit) | `30` |
 | `SEND_MAX_PER_HOUR` | Most messages one instance sends in any 60 minutes (`0` = no limit) | `600` |
@@ -256,8 +257,8 @@ OpenAPI 3.1 file at `/docs/openapi.json`.
 | `POST` | `/instances/{id}/pair` | Connect with a pairing code (phone number) |
 | `POST` | `/instances/{id}/logout` | Disconnect the number |
 | `DELETE` | `/instances/{id}` | Delete the instance |
-| `POST` | `/instances/{id}/key` | Generate a new API key for the instance (admin key; the old key stops working at once; shown only once) |
-| `GET` `POST` | `/instances/{id}/keys` | List or create limited keys (`read` or `send`, optionally only some chats) |
+| `POST` | `/instances/{id}/key` | Generate a new API key for the instance (admin key; the old key stops working at once; shown only once; `{"revokeKeys": true}` also revokes the limited keys) |
+| `GET` `POST` | `/instances/{id}/keys` | List or create limited keys (`read` or `send`, optionally only some chats, optionally expiring) |
 | `DELETE` | `/instances/{id}/keys/{keyId}` | Revoke a limited key |
 | `POST` | `/instances/{id}/messages/text` | Send a text message |
 | `POST` | `/instances/{id}/contacts/check` | Check which numbers are on WhatsApp (up to 20) |

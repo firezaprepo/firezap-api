@@ -110,7 +110,8 @@ func run() error {
 	api := httpapi.New(cfg.AdminKey, manager, st, hooks.Policy(), cfg.MediaMaxBytes, log).
 		WithDashboard(dashboard.Handler(cfg.DefaultLanguage, httpapi.Version, cfg.PublicURL), panelHost(cfg.PanelURL)).
 		WithEvents(hooks).
-		WithPublicURL(cfg.PublicURL)
+		WithPublicURL(cfg.PublicURL).
+		WithMediaMemory(cfg.MediaMemoryBytes)
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.HTTPPort),
 		Handler:           api.Handler(),

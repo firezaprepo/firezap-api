@@ -32,6 +32,30 @@ func TestAddressPolicy(t *testing.T) {
 		{"192.168.0.10", false, true},
 		{"100.64.0.1", false, true},
 		{"::ffff:127.0.0.1", false, true}, // IPv4-mapped loopback
+		// Ranges that are not the public internet.
+		{"198.18.0.1", false, true},
+		{"198.19.255.254", false, true},
+		{"192.0.0.170", false, true},
+		{"192.0.2.10", false, true},
+		{"198.51.100.10", false, true},
+		{"203.0.113.10", false, true},
+		{"240.0.0.1", false, true},
+		{"255.255.255.255", false, true},
+		{"fec0::1", false, true},
+		{"2001:db8::1", false, true},
+		{"2001:0:4136:e378::1", false, true}, // Teredo
+		{"64:ff9b:1::a00:1", false, true},    // local-use NAT64
+		{"::a00:1", false, true},             // IPv4-compatible 10.0.0.1
+		{"198.17.255.255", true, true},       // just outside the benchmarking range
+		{"198.20.0.1", true, true},
+		// The IPv4 inside a translation prefix is checked as itself.
+		{"64:ff9b::808:808", true, true},     // NAT64 of 8.8.8.8
+		{"64:ff9b::a00:1", false, true},      // NAT64 of 10.0.0.1
+		{"64:ff9b::7f00:1", false, true},     // NAT64 of 127.0.0.1
+		{"64:ff9b::a9fe:a9fe", false, false}, // NAT64 of 169.254.169.254: never
+		{"2002:808:808::1", true, true},      // 6to4 of 8.8.8.8
+		{"2002:c0a8:1::1", false, true},      // 6to4 of 192.168.0.1
+		{"2002:a9fe:a9fe::1", false, false},  // 6to4 of 169.254.169.254: never
 	}
 	for _, c := range cases {
 		ip := netip.MustParseAddr(c.ip)

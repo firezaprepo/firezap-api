@@ -5,10 +5,12 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"math"
 	"net"
@@ -20,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	qrcode "github.com/skip2/go-qrcode"
+	"golang.org/x/sync/semaphore"
 
 	"github.com/firezaprepo/firezap-api/internal/auth"
 	"github.com/firezaprepo/firezap-api/internal/docsite"
@@ -54,6 +57,11 @@ type Server struct {
 	panelHost string       // host of PANEL_URL: its "/" opens the dashboard
 	dashboard http.Handler // nil: no dashboard
 
+	memory    *semaphore.Weighted // memory for large bodies (limits.go)
+	memBudget int64
+	guard     authGuard   // blocks addresses that keep sending wrong keys
+	streams   streamSlots // open event streams
+
 	hooks    *webhook.Dispatcher // global webhook and event monitor (nil: routes not served)
 	routes   http.Handler        // the router without request logging, for MCP tool calls
 	stopping chan struct{}       // closed by StopStreams
@@ -68,9 +76,10 @@ func (s *Server) WithDashboard(h http.Handler, panelHost string) *Server {
 
 // New creates the server. mediaMax is the largest attachment, in bytes, sent or downloaded.
 func New(adminKey string, manager *instance.Manager, st *store.Store, policy webhook.AddressPolicy, mediaMax int64, log *slog.Logger) *Server {
-	return &Server{adminKey: adminKey, manager: manager, store: st, policy: policy,
+	s := &Server{adminKey: adminKey, manager: manager, store: st, policy: policy,
 		fetcher: webhook.SafeClient(time.Minute, policy), mediaMax: mediaMax, log: log,
 		stopping: make(chan struct{})}
+	return s.WithMediaMemory(defaultMediaMemory)
 }
 
 // Handler returns the router with every route.
@@ -218,10 +227,15 @@ func (s *Server) root(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if s.refuseBlocked(w, r) {
+			return
+		}
 		if !auth.Equal(auth.BearerToken(r.Header.Get("Authorization")), s.adminKey) {
+			s.authFailed(r)
 			writeError(w, http.StatusUnauthorized, "invalid or missing admin key")
 			return
 		}
+		s.guard.ok(clientAddr(r))
 		next(w, r)
 	}
 }
@@ -233,14 +247,33 @@ func (s *Server) inst(next http.HandlerFunc) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "missing API key")
 			return
 		}
-		if auth.Equal(token, s.adminKey) {
+		if s.refuseBlocked(w, r) {
+			return
+		}
+		// A right key: note the address as trusted and take memory for a large body.
+		pass := func(r *http.Request, c *caller) {
+			s.guard.ok(clientAddr(r))
+			release, ok := s.holdMemory(w, r)
+			if !ok {
+				return
+			}
+			defer release()
+			if c != nil {
+				var allowed bool
+				if r, allowed = s.authorize(w, r, *c); !allowed {
+					return
+				}
+			}
 			next(w, r)
+		}
+		if auth.Equal(token, s.adminKey) {
+			pass(r, nil)
 			return
 		}
 		id := r.PathValue("id")
 		rec, err := s.store.GetByKeyHash(r.Context(), auth.HashKey(token))
 		if err == nil && rec.ID == id {
-			next(w, r)
+			pass(r, nil)
 			return
 		}
 		// Not the instance's own key: maybe one of its scoped keys. The same answer for "unknown
@@ -248,13 +281,11 @@ func (s *Server) inst(next http.HandlerFunc) http.HandlerFunc {
 		// holding a different key.
 		c, ok := s.scopedKey(r.Context(), token, id)
 		if !ok {
+			s.authFailed(r)
 			writeError(w, http.StatusUnauthorized, "invalid API key for this instance")
 			return
 		}
-		r = r.WithContext(context.WithValue(r.Context(), callerKey{}, c))
-		if r, ok = s.authorize(w, r, c); ok {
-			next(w, r)
-		}
+		pass(r.WithContext(context.WithValue(r.Context(), callerKey{}, c)), &c)
 	}
 }
 
@@ -313,17 +344,40 @@ func (s *Server) webhookCounts(ctx context.Context) map[string]webhook.Counts {
 	return counts
 }
 
-// rotateKey replaces the instance's API key (admin only). The new key is shown only once.
+// rotateKey replaces the instance's API key (admin only). The new key is shown only once. With
+// {"revokeKeys": true} the instance's scoped keys are revoked too: after a leak, whoever held the
+// old key may have created scoped keys of their own. The body is optional.
 func (s *Server) rotateKey(w http.ResponseWriter, r *http.Request) {
-	key, err := s.manager.RotateKey(r.Context(), r.PathValue("id"))
+	var body struct {
+		RevokeKeys bool `json:"revokeKeys"`
+	}
+	if !decodeOptional(w, r, &body) {
+		return
+	}
+	id := r.PathValue("id")
+	key, err := s.manager.RotateKey(r.Context(), id)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"apiKey": key,
 		"note":   "Save the apiKey now: it is shown only once. The previous key no longer works.",
-	})
+	}
+	if body.RevokeKeys {
+		n, err := s.store.DeleteKeys(r.Context(), id)
+		if err != nil {
+			// The new key is already in place: say so, or it would be lost.
+			s.log.Error("revoke scoped keys after rotation", "instance", id, "error", err)
+			resp["note"] = "Save the apiKey now: it is shown only once. The previous key no longer works, but the scoped keys could not be revoked: delete them one by one."
+			resp["revokedKeys"] = 0
+			writeJSON(w, http.StatusOK, resp)
+			return
+		}
+		resp["revokedKeys"] = n
+		resp["note"] = "Save the apiKey now: it is shown only once. The previous key and every scoped key no longer work."
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) getInstance(w http.ResponseWriter, r *http.Request) {
@@ -688,6 +742,20 @@ func hostOnly(h string) string {
 
 func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	return decodeLimit(w, r, dst, maxBody)
+}
+
+// decodeOptional is decode for a body that may be left out: an empty body keeps dst as it is.
+func decodeOptional(w http.ResponseWriter, r *http.Request, dst any) bool {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "request body is too large")
+		return false
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return true
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	return decode(w, r, dst)
 }
 
 func decodeLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) bool {

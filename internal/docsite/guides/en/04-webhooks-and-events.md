@@ -353,8 +353,9 @@ system, deduplicate by `id` across them.
 ## Address rules
 
 The webhook URL (and every media URL the server downloads) must be `http` or `https`, without a
-user name or password, and must not resolve to loopback, private, link-local, carrier-grade NAT or
-reserved addresses. Without this, anyone who can set a webhook could make the server call into its
+user name or password, and must not resolve to loopback, private, link-local, carrier-grade NAT,
+documentation, benchmarking or reserved addresses. For NAT64 (`64:ff9b::/96`) and 6to4
+(`2002::/16`) addresses, the IPv4 address inside is what is checked. Without this, anyone who can set a webhook could make the server call into its
 own network. The check runs when the URL is saved **and** again on every connection, so a DNS
 change later does not get around it.
 

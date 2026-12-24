@@ -37,7 +37,9 @@ curl -X PUT https://api.example.com/instances/store/settings \
 The whole message must be the word: case, accents, punctuation and extra spaces are ignored, so
 `Parar!` counts and `please stop sending` does not. An empty list of words uses the defaults; a
 word cannot be in both lists. The confirmations are automatic replies: they go through the sending
-limits like any message and appear in the send log as `auto`.
+limits like any message and appear in the send log as `auto`. A contact gets at most 3
+confirmations an hour: one who keeps switching between the words is still put on and taken off the
+list each time, but no longer answered.
 
 ### Managing the list
 

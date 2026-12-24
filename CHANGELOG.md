@@ -7,6 +7,32 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+### Added
+- Limited keys can expire: `expiresAt` when creating one; an expired key answers `401`. The
+  dashboard offers 7, 30, 90 or 365 days.
+- `POST /instances/{id}/key` takes `{"revokeKeys": true}` to revoke every limited key of the
+  instance in the same step (after a leak, whoever held the old key may have created some). The
+  dashboard has a box for it.
+- `MEDIA_MEMORY_MB` (default 512): memory that requests carrying files may hold at once.
+
+### Security
+- An address that sends 10 wrong keys within 10 minutes is answered `429` for 15 minutes, unless it
+  used a right key in the last 24 hours. Behind the installer's proxy the client address comes from
+  the last `X-Forwarded-For` entry; IPv6 counts by /64.
+- Requests carrying files (media, status, photos, media downloads) share `MEDIA_MEMORY_MB`: many
+  large files at once wait for each other (up to a minute, then `503`) instead of exhausting memory.
+- At most 10 open event streams per key and 200 on the server (`429` beyond).
+- A key limited to some chats sees label counts of its own chats only, and only its groups among
+  a community's groups.
+- Webhook and media URLs: documentation, benchmarking and reserved ranges (`192.0.0.0/24`,
+  TEST-NETs, `198.18.0.0/15`, `240.0.0.0/4`, `fec0::/10`, `2001:db8::/32`, Teredo, local-use
+  NAT64, IPv4-compatible) are blocked like private ones; for NAT64 (`64:ff9b::/96`) and 6to4
+  (`2002::/16`) addresses the IPv4 inside is checked.
+- A contact gets at most 3 opt-out/opt-in confirmations an hour; switching between the words still
+  changes the list each time.
+- The development `docker-compose.yml` warns that it publishes the API on every interface over
+  plain HTTP.
+
 ## [0.13.2] - 2026-12-23
 
 ### Security

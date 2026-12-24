@@ -27,12 +27,49 @@ type AddressPolicy struct {
 	AllowPrivate bool
 }
 
-// carrierNAT is 100.64.0.0/10 (shared address space), reachable only inside a provider network.
-var carrierNAT = netip.MustParsePrefix("100.64.0.0/10")
+// nonPublic are ranges that are not the public internet besides loopback and the private
+// networks: they are blocked unless AllowPrivate is on, like those.
+var nonPublic = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"),   // carrier-grade NAT, inside a provider network
+	netip.MustParsePrefix("192.0.0.0/24"),    // IETF protocol assignments (NAT64 discovery…)
+	netip.MustParsePrefix("192.0.2.0/24"),    // TEST-NET-1
+	netip.MustParsePrefix("198.18.0.0/15"),   // benchmarking; also the "fake IP" range of some VPNs
+	netip.MustParsePrefix("198.51.100.0/24"), // TEST-NET-2
+	netip.MustParsePrefix("203.0.113.0/24"),  // TEST-NET-3
+	netip.MustParsePrefix("240.0.0.0/4"),     // reserved, and 255.255.255.255
+	netip.MustParsePrefix("::/96"),           // IPv4-compatible (deprecated)
+	netip.MustParsePrefix("64:ff9b:1::/48"),  // local-use NAT64: where the IPv4 sits depends on the setup
+	netip.MustParsePrefix("100::/64"),        // discard
+	netip.MustParsePrefix("2001::/32"),       // Teredo
+	netip.MustParsePrefix("2001:db8::/32"),   // documentation
+	netip.MustParsePrefix("fec0::/10"),       // site-local (deprecated)
+}
+
+// Translation prefixes carry an IPv4 address inside an IPv6 one: with a NAT64 or 6to4 route on
+// the host, connecting to it reaches the IPv4 address. The IPv4 inside is what gets checked.
+var (
+	nat64  = netip.MustParsePrefix("64:ff9b::/96") // the IPv4 is the last 32 bits
+	sixTo4 = netip.MustParsePrefix("2002::/16")    // the IPv4 is bits 16 to 47
+)
+
+// embeddedIPv4 returns the IPv4 address inside a NAT64 or 6to4 address.
+func embeddedIPv4(ip netip.Addr) (netip.Addr, bool) {
+	b := ip.As16()
+	switch {
+	case nat64.Contains(ip):
+		return netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]}), true
+	case sixTo4.Contains(ip):
+		return netip.AddrFrom4([4]byte{b[2], b[3], b[4], b[5]}), true
+	}
+	return netip.Addr{}, false
+}
 
 // Allowed reports whether a webhook may connect to ip.
 func (p AddressPolicy) Allowed(ip netip.Addr) bool {
 	ip = ip.Unmap()
+	if v4, ok := embeddedIPv4(ip); ok {
+		return p.Allowed(v4)
+	}
 	if !ip.IsValid() || ip.IsUnspecified() || ip.IsMulticast() ||
 		ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() {
 		return false
@@ -43,7 +80,15 @@ func (p AddressPolicy) Allowed(ip netip.Addr) bool {
 	if p.AllowPrivate {
 		return true
 	}
-	return !ip.IsLoopback() && !ip.IsPrivate() && !carrierNAT.Contains(ip)
+	if ip.IsLoopback() || ip.IsPrivate() {
+		return false
+	}
+	for _, r := range nonPublic {
+		if r.Contains(ip) {
+			return false
+		}
+	}
+	return true
 }
 
 // Resolver looks up the IP addresses of a host name. net.DefaultResolver.LookupNetIP fits.

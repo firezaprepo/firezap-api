@@ -357,8 +357,9 @@ mesmo sistema, descarte duplicatas pelo `id` entre eles.
 ## Regras de endereço
 
 A URL do webhook (e toda URL de mídia que o servidor baixa) precisa ser `http` ou `https`, sem
-usuário nem senha, e não pode resolver para endereço de loopback, privado, link-local, CGNAT ou
-reservado. Sem isso, quem pudesse configurar um webhook faria o servidor chamar a própria rede
+usuário nem senha, e não pode resolver para endereço de loopback, privado, link-local, CGNAT, de
+documentação, de benchmark ou reservado. Em endereços NAT64 (`64:ff9b::/96`) e 6to4 (`2002::/16`),
+o que se confere é o IPv4 de dentro. Sem isso, quem pudesse configurar um webhook faria o servidor chamar a própria rede
 interna. A checagem acontece quando a URL é salva **e** de novo a cada conexão, então uma mudança
 de DNS depois não fura a regra.
 

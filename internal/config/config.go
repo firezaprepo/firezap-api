@@ -42,6 +42,9 @@ type Config struct {
 	// MediaMaxBytes is the largest attachment the API sends or downloads. Files are held in
 	// memory while sent, so this also bounds memory per request.
 	MediaMaxBytes int64
+	// MediaMemoryBytes is how much memory requests carrying files may hold at once
+	// (MEDIA_MEMORY_MB): beyond it, large requests wait for each other.
+	MediaMemoryBytes int64
 
 	// SendDailySchedule is the most messages an instance sends per day, by how many days ago its
 	// number was linked: the first value is day 0, the last one holds from then on. Empty = no
@@ -179,6 +182,7 @@ func load(getenv func(string) string) (Config, error) {
 		errs = append(errs, errors.New("MEDIA_MAX_MB must be between 1 and 100"))
 	}
 	cfg.MediaMaxBytes = int64(mediaMB) << 20
+	cfg.MediaMemoryBytes = int64(intIn("MEDIA_MEMORY_MB", "512", 64, 65536)) << 20
 
 	if cfg.SendDailySchedule, err = parseSchedule("SEND_DAILY_SCHEDULE", getenv("SEND_DAILY_SCHEDULE")); err != nil {
 		errs = append(errs, err)

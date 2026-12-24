@@ -64,8 +64,9 @@ those chats:
 
 - a send, reaction, edit, deletion, typing or read receipt to another chat answers `403`;
 - `contacts/check` only accepts numbers in the list;
-- `GET /instances/{id}/groups` lists only the allowed groups, and a group route about another
-  group answers `403`;
+- `GET /instances/{id}/groups` and the groups of a community list only the allowed groups, and a
+  group route about another group answers `403`;
+- `GET /instances/{id}/labels` counts, for each label, only the key's chats;
 - the live events of other chats are left out of the stream (events that name no chat, like
   connection changes, still arrive);
 - `GET /instances/{id}/newsletters` is refused, because it cannot be narrowed to some chats.
@@ -73,10 +74,19 @@ those chats:
 Phone numbers match in any format and with or without the Brazilian ninth digit. Without `chats`,
 the key reaches every chat.
 
-Up to 20 limited keys per instance. `GET /instances/{id}/keys` lists them (never the key itself,
-with the last time each was used) and `DELETE /instances/{id}/keys/{keyId}` revokes one at once.
-The dashboard has the same actions on the instance page, under **Limited keys**. Deleting the
-instance deletes its keys; rotating the instance key does not change them.
+**Expiry.** `expiresAt` (RFC 3339, at most 10 years ahead) makes the key stop working by itself:
+from then on it answers `401` like an unknown key. Give one to a contractor or a test and forget
+about revoking it. Without `expiresAt` the key never expires.
+
+```json
+{ "name": "Campaign agency", "access": "send", "expiresAt": "2027-03-31T23:59:59Z" }
+```
+
+Up to 20 limited keys per instance, expired ones included until revoked. `GET /instances/{id}/keys`
+lists them (never the key itself, with the last time each was used and `expiresAt`) and
+`DELETE /instances/{id}/keys/{keyId}` revokes one at once. The dashboard has the same actions on the
+instance page, under **Limited keys**. Deleting the instance deletes its keys; rotating the instance
+key keeps them, unless you ask otherwise (below).
 
 ## The key is shown once
 
@@ -95,7 +105,18 @@ curl -X POST https://api.example.com/instances/my-number/key \
 { "apiKey": "fzk_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", "note": "Save the apiKey now: it is shown only once. The previous key no longer works." }
 ```
 
-The previous key stops working at once. The dashboard has the same action on the instance page.
+The previous key stops working at once. Limited keys keep working. **After a leak**, revoke them in
+the same step: whoever held the old key may have created limited keys of their own.
+
+```bash
+curl -X POST https://api.example.com/instances/my-number/key \
+  -H "Authorization: Bearer $FZ_ADMIN_KEY" \
+  -H "Content-Type: application/json" -d '{"revokeKeys": true}'
+```
+
+The answer then carries `revokedKeys`, how many were revoked. The webhook secret is not changed:
+set a new one with `PUT /instances/{id}/webhook` too. The dashboard has the same action on the
+instance page, with a box for revoking the limited keys.
 
 The admin key is changed by setting a new `FZ_ADMIN_KEY` and restarting the server.
 
@@ -108,6 +129,15 @@ The admin key is changed by setting a new `FZ_ADMIN_KEY` and restarting the serv
 | `401` | `{"error": "invalid API key for this instance"}` | Unknown key, or the key of **another** instance. |
 | `403` | `{"error": "this key can only read"}` (or `… read and send messages`) | A limited key on a route that needs more access. |
 | `403` | `{"error": "this key cannot reach this chat"}` | A limited key on a chat that is not in its `chats`. |
+| `429` | `{"error": "too many wrong API keys from this address: try again in 15 minutes"}` | The address sent 10 wrong keys within 10 minutes (below). |
+
+**Wrong keys.** An address that sends 10 wrong keys within 10 minutes is answered `429`, with
+`Retry-After`, for 15 minutes, without the key being checked. An address that used a right key in
+the last 24 hours is never blocked, so the server of an integration keeps working even when a
+forgotten script beside it still sends an old key. Behind the installer's proxy (Caddy, or nginx
+with `$proxy_add_x_forwarded_for`) the address is the client's, read from the last entry of
+`X-Forwarded-For`; IPv6 addresses count by their /64. Instance keys are long random values that
+cannot be guessed; this protects mostly the admin key, which a person chooses.
 
 The answer is the same for an unknown key and for another instance's key, so a key holder cannot
 find out which other instances exist. For the same reason, an instance key on an id that does not

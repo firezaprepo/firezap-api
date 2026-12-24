@@ -3,6 +3,7 @@ package instance
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -331,4 +332,37 @@ func waitFor(t *testing.T, ok func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("timed out")
+}
+
+func TestReplyGate(t *testing.T) {
+	var g replyGate
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	pn, lid := "5511900000001@s.whatsapp.net", "111111111111111@lid"
+	for i := 0; i < optReplyMax; i++ {
+		if !g.allow(now.Add(time.Duration(i)*time.Minute), pn, lid) {
+			t.Fatalf("confirmation %d refused", i+1)
+		}
+	}
+	if g.allow(now.Add(10*time.Minute), pn) {
+		t.Fatal("one confirmation too many within the hour")
+	}
+	if g.allow(now.Add(10*time.Minute), lid) {
+		t.Fatal("the same contact by its LID was allowed one too many")
+	}
+	if !g.allow(now.Add(10*time.Minute), "5511900000002@s.whatsapp.net") {
+		t.Fatal("another contact was refused")
+	}
+	// An hour after the first one, there is room again.
+	if !g.allow(now.Add(optReplyWindow), pn) {
+		t.Fatal("confirmation refused after the window")
+	}
+	// Old entries are dropped once the table is large, instead of growing without end.
+	later := now.Add(10 * time.Hour)
+	for i := 0; i < 1000; i++ {
+		g.allow(later, fmt.Sprintf("55119%08d@s.whatsapp.net", i))
+	}
+	g.allow(later.Add(optReplyWindow), "5511988888888@s.whatsapp.net")
+	if len(g.sent) != 1 {
+		t.Fatalf("table has %d entries, want only the newest", len(g.sent))
+	}
 }

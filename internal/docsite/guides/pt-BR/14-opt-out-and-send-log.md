@@ -38,7 +38,8 @@ A mensagem inteira precisa ser a palavra: maiúsculas, acentos, pontuação e es
 ignorados, então `Parar!` conta e `por favor parem de enviar` não. Uma lista de palavras vazia usa
 as padrão; a mesma palavra não pode estar nas duas listas. As confirmações são respostas
 automáticas: passam pelos limites de envio como qualquer mensagem e aparecem no registro de envios
-como `auto`.
+como `auto`. Um contato recebe no máximo 3 confirmações por hora: quem fica alternando as palavras
+continua entrando e saindo da lista a cada vez, mas deixa de receber resposta.
 
 ### Gerenciar a lista
 

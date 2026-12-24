@@ -35,6 +35,7 @@ import (
 const (
 	maxKeysPerInstance = 20
 	maxKeyChats        = 100
+	maxKeyYears        = 10
 )
 
 // routeAccess says what each instance route needs from a scoped key.
@@ -304,12 +305,22 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Name   string   `json:"name"`
-		Access string   `json:"access"`
-		Chats  []string `json:"chats"`
+		Name      string     `json:"name"`
+		Access    string     `json:"access"`
+		Chats     []string   `json:"chats"`
+		ExpiresAt *time.Time `json:"expiresAt"`
 	}
 	if !decode(w, r, &body) {
 		return
+	}
+	if body.ExpiresAt != nil {
+		now := time.Now()
+		if !body.ExpiresAt.After(now.Add(time.Minute)) || body.ExpiresAt.After(now.AddDate(maxKeyYears, 0, 0)) {
+			writeError(w, http.StatusBadRequest, "expiresAt must be a future date and time (RFC 3339), at most 10 years ahead")
+			return
+		}
+		utc := body.ExpiresAt.UTC().Truncate(time.Second)
+		body.ExpiresAt = &utc
 	}
 	body.Name = strings.TrimSpace(body.Name)
 	if body.Name == "" || utf8.RuneCountInString(body.Name) > maxNameLength {
@@ -347,7 +358,8 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	rec := store.APIKey{ID: "k_" + kid[:12], Instance: id, Name: body.Name, Access: body.Access, Chats: chats, CreatedAt: time.Now().UTC()}
+	rec := store.APIKey{ID: "k_" + kid[:12], Instance: id, Name: body.Name, Access: body.Access, Chats: chats,
+		CreatedAt: time.Now().UTC(), ExpiresAt: body.ExpiresAt}
 	err = s.store.CreateKey(r.Context(), rec, auth.HashKey(key), maxKeysPerInstance)
 	if errors.Is(err, store.ErrTooManyKeys) {
 		writeError(w, http.StatusConflict, "this instance already has 20 keys: revoke one first")

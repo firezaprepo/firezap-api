@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -378,6 +379,57 @@ func (m *Manager) emitOptOut(rt *runtime, o OptOut, optedOut bool) {
 	m.emit(rt, "optout.update", data)
 }
 
+// A contact who keeps switching between the stop and opt-in words is still put on and taken off
+// the list each time, but gets at most optReplyMax confirmations in optReplyWindow: each answer
+// spends quota and exposes the number. Changing one's mind once (stop, then opt in) still gets
+// both answers.
+const (
+	optReplyMax    = 3
+	optReplyWindow = time.Hour
+)
+
+// replyGate remembers when each contact got its recent confirmations.
+type replyGate struct {
+	mu   sync.Mutex
+	sent map[string][]time.Time
+}
+
+// allow reports whether a confirmation may go to a contact known by these forms (number, LID),
+// and if so notes it as sent now.
+func (g *replyGate) allow(now time.Time, forms ...string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.sent == nil {
+		g.sent = map[string][]time.Time{}
+	}
+	recent := func(ts []time.Time) []time.Time {
+		kept := ts[:0]
+		for _, t := range ts {
+			if now.Sub(t) < optReplyWindow {
+				kept = append(kept, t)
+			}
+		}
+		return kept
+	}
+	for _, f := range forms {
+		g.sent[f] = recent(g.sent[f])
+		if len(g.sent[f]) >= optReplyMax {
+			return false
+		}
+	}
+	if len(g.sent) >= 1000 {
+		for f, ts := range g.sent {
+			if len(recent(ts)) == 0 {
+				delete(g.sent, f)
+			}
+		}
+	}
+	for _, f := range forms {
+		g.sent[f] = append(g.sent[f], now)
+	}
+	return true
+}
+
 // stopWord looks at a text a contact sent in a private chat: a stop word alone puts them on the
 // list, an opt-in word takes them off; reply sends the confirmation set in the settings.
 func (m *Manager) stopWord(rt *runtime, chat, alt, text string, reply func(context.Context, string) error) {
@@ -423,6 +475,10 @@ func (m *Manager) stopWord(rt *runtime, chat, alt, text string, reply func(conte
 		return
 	}
 	if answer != "" && reply != nil {
+		if !rt.optReplies.allow(time.Now(), forms...) {
+			m.log.Info("opt-out: confirmation skipped, this contact got several in the last hour", "instance", rt.rec.ID)
+			return
+		}
 		if err := reply(autoSend(ctx), answer); err != nil {
 			m.log.Warn("opt-out: confirmation not sent", "instance", rt.rec.ID, "error", err)
 		}

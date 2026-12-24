@@ -29,8 +29,10 @@ The one exception is a `429` (sending limits, or WhatsApp rate limiting a group 
 | `413 Payload Too Large` | The request body is larger than 1 MB, or the file is larger than `MEDIA_MAX_MB`. | Send a smaller file. |
 | `422 Unprocessable Entity` | The phone number is not on WhatsApp (checked with and without the Brazilian ninth digit). | Remove it from your list. Repeated ones pause sending (see [Sending limits](06-sending-limits.md)). |
 | `429 Too Many Requests` | A sending limit held the request back (queue full, pace, daily limit, pause after failures) — **nothing was sent**. Also when WhatsApp itself rate limits a group action (then `retryAfter` is 60). | Wait `Retry-After` seconds (header) / `retryAfter` (body), then send again. |
+| `429 Too Many Requests` (other) | 10 wrong keys from the address within 10 minutes (blocked for 15, see [Authentication](03-authentication.md)); or the key already has 10 open event streams (200 on the server). | Fix the key and wait `Retry-After`; close an event stream. |
 | `500 Internal Server Error` | Unexpected error. The details go to the server log, not to the answer. | Retry later; check the server log. |
 | `502 Bad Gateway` | WhatsApp did not accept the message (`WhatsApp did not accept the message: …`). | It may or may not have arrived; check before resending. Repeated ones pause sending. |
+| `503 Service Unavailable` | The server is busy with large files (`MEDIA_MEMORY_MB` in use) and the request waited a minute. Nothing was done. | Retry after `Retry-After`. |
 | `504 Gateway Timeout` | The operation timed out (WhatsApp did not answer in time). | Retry later. |
 
 ## Errors that are not errors
