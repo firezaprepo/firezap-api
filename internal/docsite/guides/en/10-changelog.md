@@ -11,6 +11,20 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.18.0 — 2026-12-24
+
+### Added
+
+- Error codes `message_not_remembered` (edit, delete or react by `messageId` alone, for a message
+  this number did not send in the last days: send `chat` too) and `call_not_remembered` (reject by
+  `callId` alone, for a call that did not ring in the last minutes: send `from` too). Both were
+  `invalid_request`. See [Errors](08-errors.md#error-codes).
+
+### Documentation
+
+- Receipts may arrive more than once, one per device of the recipient: keep the furthest status
+  (see [Webhooks and events](04-webhooks-and-events.md)).
+
 ## 0.17.0 — 2026-12-24
 
 ### Added

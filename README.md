@@ -730,6 +730,7 @@ version, install with `--version X.Y.Z` (or set `FZ_VERSION` in `.env`).
 - [x] **v0.15** — Backup, restore and upgrade guide; `install.sh --update --version`
 - [x] **v0.16** — Cloud API token and app secret encrypted in the database (`FZ_DATA_KEY`)
 - [x] **v0.17** — Stable error codes (`code` in every error) and the versions and compatibility guide
+- [x] **v0.18** — Error codes for a message or call the server does not remember; receipts per device documented
 - [ ] **v1.0** — Production hardening
 
 Ideas and priorities are discussed in [Issues](https://github.com/firezaprepo/firezap-api/issues).

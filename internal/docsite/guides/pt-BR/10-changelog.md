@@ -12,6 +12,21 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.18.0 — 24/12/2026
+
+### Novo
+
+- Códigos de erro `message_not_remembered` (editar, apagar ou reagir só pelo `messageId`, para uma
+  mensagem que este número não mandou nos últimos dias: mande também o `chat`) e
+  `call_not_remembered` (recusar só pelo `callId`, para uma ligação que não tocou nos últimos
+  minutos: mande também o `from`). Os dois eram `invalid_request`. Veja
+  [Erros](08-errors.md#codigos-de-erro).
+
+### Documentação
+
+- O mesmo recibo pode chegar mais de uma vez, um por aparelho do destinatário: guarde o status mais
+  adiantado (veja [Webhooks e eventos](04-webhooks-and-events.md)).
+
 ## 0.17.0 — 24/12/2026
 
 ### Novo
