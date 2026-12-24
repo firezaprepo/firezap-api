@@ -13,7 +13,11 @@ updated until a fix is released.
 
 ## Supported versions
 
-The project is in early development. Only the latest version on `main` receives security fixes.
+Until v1.0, only the latest release receives security fixes. A fix comes out as a new version,
+with a [release](https://github.com/firezaprepo/firezap-api/releases) that says what it fixes;
+the Docker image `latest` follows `main`. To update, see
+[Backup, restore and upgrade](https://github.com/firezaprepo/firezap-api/blob/main/internal/docsite/guides/en/17-backup-restore-upgrade.md). From v1.0 on, the support
+policy for older versions will be written here.
 
 ## What CI checks
 
@@ -41,8 +45,11 @@ informado até a correção ser publicada.
 
 ## Versões com suporte
 
-O projeto está no começo do desenvolvimento. Só a versão mais recente na `main` recebe correções
-de segurança.
+Até a v1.0, só a versão mais recente recebe correções de segurança. Cada correção sai numa versão
+nova, com uma [release](https://github.com/firezaprepo/firezap-api/releases) que diz o que ela
+corrige; a imagem Docker `latest` acompanha a `main`. Para atualizar, veja
+[Backup, restauração e atualização](https://github.com/firezaprepo/firezap-api/blob/main/internal/docsite/guides/pt-BR/17-backup-restore-upgrade.md). A partir da v1.0, a
+política para versões antigas será escrita aqui.
 
 ## O que o CI confere
 

@@ -6,16 +6,17 @@
 
 [English](README.md) · **Português (Brasil)**
 
-![status](https://img.shields.io/badge/status-em%20desenvolvimento-orange)
+![release](https://img.shields.io/github/v/release/firezaprepo/firezap-api)
 ![licença](https://img.shields.io/badge/licen%C3%A7a-Apache%202.0-blue)
-![go](https://img.shields.io/badge/Go-1.23+-00ADD8)
+![go](https://img.shields.io/github/go-mod/go-version/firezaprepo/firezap-api)
 
 </div>
 
-> [!WARNING]
-> **Este projeto está no começo do desenvolvimento.** Os recursos abaixo descrevem o plano das
-> primeiras versões — ainda não estão disponíveis. Acompanhe o [roadmap](#roadmap) e marque
-> "Watch" no repositório para saber da primeira versão.
+> [!NOTE]
+> **Antes da v1.0.** Todos os recursos abaixo já foram publicados e estão em uso em produção. Até a
+> v1.0, uma versão nova (0.x) ainda pode mudar uma rota ou um campo: leia o
+> [changelog](CHANGELOG.md) antes de atualizar e fixe a versão que você testou com
+> `--version X.Y.Z` (veja o [roadmap](#roadmap)).
 
 ---
 
@@ -67,7 +68,8 @@ reescrever a integração.
 
 ## Recursos
 
-Planejados para as primeiras versões:
+Disponíveis na versão mais recente. Quase tudo funciona nos dois modos de conexão; o que o modo
+Cloud API não oferece está no [guia](https://github.com/firezaprepo/firezap-api/blob/main/internal/docsite/guides/pt-BR/13-cloud-api.md) dele.
 
 **Instâncias**
 - Instâncias ilimitadas (uma por número), cada uma isolada — a falha de uma nunca afeta as outras
@@ -121,7 +123,12 @@ Planejados para as primeiras versões:
 - Webhook global que recebe os eventos de todas as instâncias, e monitor de eventos ao vivo (Server-Sent Events) que funciona mesmo sem webhook
 - API REST com especificação OpenAPI 3.1 e página de documentação servida pela própria API em `/docs/`
 - Servidor MCP em `/mcp`: agentes de IA (Claude, ChatGPT, Cursor…) usam a API como ferramentas
-- Chave de API por instância e uma chave geral de administrador
+- Chave de API por instância e uma chave geral de administrador, além de chaves limitadas (só leitura ou envio, opcionalmente só algumas conversas, opcionalmente com validade)
+
+**Segurança**
+- Token de acesso e segredo do app da Cloud API cifrados no banco (`FZ_DATA_KEY`)
+- Endereços de webhook e de mídia que apontam para redes privadas são recusados (a menos que `WEBHOOK_ALLOW_PRIVATE` esteja ligado)
+- Endereços que insistem em chave errada ficam bloqueados por um tempo
 
 **Painel**
 - Painel web para gerenciar instâncias, ler QR codes, ver logs e configurar webhooks

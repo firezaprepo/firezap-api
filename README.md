@@ -6,16 +6,16 @@
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
-![status](https://img.shields.io/badge/status-early%20development-orange)
+![release](https://img.shields.io/github/v/release/firezaprepo/firezap-api)
 ![license](https://img.shields.io/badge/license-Apache%202.0-blue)
-![go](https://img.shields.io/badge/Go-1.23+-00ADD8)
+![go](https://img.shields.io/github/go-mod/go-version/firezaprepo/firezap-api)
 
 </div>
 
-> [!WARNING]
-> **This project is in early development.** The features below describe the plan for the first
-> releases — they are not available yet. Follow the [roadmap](#roadmap) and watch the repository
-> for the first release.
+> [!NOTE]
+> **Before v1.0.** Every feature below is released and in production use. Until v1.0, a new minor
+> version (0.x) may still change a route or a field, so read the [changelog](CHANGELOG.md) before
+> upgrading, and pin the version you tested with `--version X.Y.Z` (see the [roadmap](#roadmap)).
 
 ---
 
@@ -67,7 +67,8 @@ does not require rewriting your integration.
 
 ## Features
 
-Planned for the first releases:
+Available in the latest release. Most of it works in both connection modes; what the Cloud API
+mode does not offer is listed in its [guide](https://github.com/firezaprepo/firezap-api/blob/main/internal/docsite/guides/en/13-cloud-api.md#what-is-not-available).
 
 **Instances**
 - Unlimited instances (one per WhatsApp number), each fully isolated — a failure in one never affects the others
@@ -121,7 +122,12 @@ Planned for the first releases:
 - A global webhook that receives the events of every instance, and a live event monitor (Server-Sent Events) that works even without a webhook
 - REST API with an OpenAPI 3.1 specification and a documentation page served by the API itself at `/docs/`
 - MCP server at `/mcp`: AI agents (Claude, ChatGPT, Cursor…) use the API as tools
-- API keys per instance and a global admin key
+- API keys per instance and a global admin key, plus limited keys (read only or send, optionally only some chats, optionally expiring)
+
+**Security**
+- Cloud API access token and app secret encrypted in the database (`FZ_DATA_KEY`)
+- Webhook and media URLs that point to private networks are refused (unless `WEBHOOK_ALLOW_PRIVATE` is on)
+- Addresses that keep sending wrong keys are blocked for a while
 
 **Dashboard**
 - Web dashboard to manage instances, scan QR codes, view logs and configure webhooks
