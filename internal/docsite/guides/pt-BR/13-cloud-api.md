@@ -241,8 +241,9 @@ do painel.
 
 ## Segurança
 
-- O token de acesso e a chave secreta do app ficam no banco da API, como as sessões do modo Web,
-  e a API nunca mais mostra os dois. Proteja o banco e os backups dele.
+- O token de acesso e a chave secreta do app ficam no banco da API, cifrados com a `FZ_DATA_KEY`
+  quando ela está definida (veja [Cifra dos segredos da Meta](11-configuration.md)), e a API nunca
+  mais mostra os dois. Proteja o banco, os backups dele e o `.env`.
 - Webhooks sem um `X-Hub-Signature-256` válido são recusados.
 - Só a chave de administrador e a chave da própria instância chegam a `/instances/{id}/cloud`.
   Chaves limitadas podem enviar templates (acesso `send`), mas nunca veem a configuração.

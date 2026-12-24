@@ -12,16 +12,21 @@ Tudo o que a API sabe fica em dois lugares:
 | O quê | Onde | O que tem |
 |---|---|---|
 | O banco | Volume Docker `firezap-api_pgdata` | Instâncias, sessões do WhatsApp (o vínculo com cada celular), chaves, webhooks, eventos em espera, etiquetas, descadastros, registro de envios, configurações do modo Cloud API |
-| `.env` | `/opt/firezap-api/.env` | Chave de administrador, senha do banco, todas as configurações |
+| `.env` | `/opt/firezap-api/.env` | Chave de administrador, senha do banco, `FZ_DATA_KEY`, todas as configurações |
 
 Nada fica guardado em arquivos fora do banco. O resto se refaz:
 - o instalador baixa de novo o `docker-compose.yml` e o `install.sh`, e escreve um `Caddyfile` novo;
 - o Caddy pede os certificados HTTPS de novo sozinho.
 
 **Um backup é tão sensível quanto o servidor.** O banco guarda as sessões do WhatsApp: quem tem uma
-cópia consegue ler e enviar como esses números até cada celular remover o aparelho conectado.
-Também guarda os tokens e segredos de app do modo Cloud API, e o `.env` guarda a chave de
-administrador. Deixe os backups legíveis só pelo root, e cifre-os quando saírem da máquina.
+cópia consegue ler e enviar como esses números até cada celular remover o aparelho conectado. O
+`.env` guarda a chave de administrador e a `FZ_DATA_KEY`, que decifra os tokens e segredos de app
+do modo Cloud API gravados no banco. Deixe os backups legíveis só pelo root, cifre-os quando saírem
+da máquina, e guarde a cópia do `.env` separada dos dumps do banco.
+
+**Sem o `.env`, os segredos do modo Cloud API se perdem.** Uma restauração sem a `FZ_DATA_KEY`
+certa traz todas as instâncias do modo Cloud API de volta fora do ar, até o token de acesso e a
+chave secreta do app de cada uma serem enviados de novo (veja [Configuração](11-configuration.md)).
 
 ## Backup
 

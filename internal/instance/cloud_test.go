@@ -439,3 +439,40 @@ func TestValidMessageIDAcceptsWamid(t *testing.T) {
 		}
 	}
 }
+
+// An instance whose token and app secret could not be decrypted at start (another FZ_DATA_KEY)
+// stays offline with a clear error, never asks Meta with an empty token, and works again once
+// both are sent.
+func TestCloudLockedSecrets(t *testing.T) {
+	m, g, db, _ := cloudManager(t)
+	ctx := context.Background()
+	db.cfgs["x"] = store.CloudConfig{PhoneNumberID: "111111", VerifyToken: "vt", SecretsErr: store.ErrNoDataKey}
+	m.restoreCloud(ctx)
+
+	info, _ := m.Get("x")
+	v, err := m.CloudConfig("x")
+	if err != nil || info.Status != StatusDisconnected || v.AccessTokenSet || v.AppSecretSet || !strings.Contains(v.LastError, "FZ_DATA_KEY") {
+		t.Fatalf("locked instance: %+v %+v %v", info, v, err)
+	}
+	if _, err := m.SendText(ctx, "x", "5511900000002", "hi", nil, Mentions{}); !errors.Is(err, ErrCloudLocked) {
+		t.Fatalf("send: %v", err)
+	}
+	if g.last() != nil {
+		t.Fatal("Meta was called with an empty token")
+	}
+	mac := hmac.New(sha256.New, []byte(""))
+	mac.Write([]byte(`{}`))
+	if err := m.CloudWebhook("x", []byte(`{}`), "sha256="+hex.EncodeToString(mac.Sum(nil))); !errors.Is(err, ErrCloudSignature) {
+		t.Fatalf("a webhook signed with an empty secret was accepted: %v", err)
+	}
+
+	if _, err := m.ConfigureCloud(ctx, "x", CloudSetup{AccessToken: "good-token"}); !errors.Is(err, ErrCloudConfig) || !strings.Contains(err.Error(), "send both again") {
+		t.Fatalf("only the token: %v", err)
+	}
+	if _, err := m.ConfigureCloud(ctx, "x", CloudSetup{AccessToken: "good-token", AppSecret: "app-secret"}); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := m.Get("x"); info.Status != StatusConnected || db.cfgs["x"].SecretsErr != nil || db.cfgs["x"].VerifyToken != "vt" {
+		t.Fatalf("after setting them again: %+v %+v", info, db.cfgs["x"])
+	}
+}

@@ -214,6 +214,7 @@ All settings come from environment variables (`.env`). The full list will live i
 |---|---|---|
 | `FZ_ADMIN_KEY` | Admin key for the dashboard and admin endpoints. **Required.** | — |
 | `DATABASE_URL` | PostgreSQL connection string. **Required.** | — |
+| `FZ_DATA_KEY` | Encrypts the Cloud API access token and app secret in the database (32+ characters; the installer generates one). `FZ_DATA_KEY_OLD` holds the previous key while changing it | empty (unencrypted) |
 | `HTTP_PORT` | Port for the API and the dashboard | `8080` |
 | `PUBLIC_URL` | Public address of the API as clients reach it; reported by `GET /` and used by the dashboard for the API and MCP addresses | — |
 | `PANEL_URL` | Address of the dashboard; its `/` opens the dashboard (it is also always at `/dashboard/`) | — |

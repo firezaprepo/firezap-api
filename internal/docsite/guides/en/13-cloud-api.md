@@ -235,8 +235,9 @@ configuration). Sends still show in the dashboard's counters.
 
 ## Security
 
-- The access token and the app secret are stored in the API's database, like the sessions of Web
-  mode, and are never shown by the API again. Protect the database and its backups.
+- The access token and the app secret are stored in the API's database, encrypted with
+  `FZ_DATA_KEY` when it is set (see [Encrypting the Meta secrets](11-configuration.md)), and are
+  never shown by the API again. Protect the database, its backups and the `.env`.
 - Webhooks without a valid `X-Hub-Signature-256` are refused.
 - Only the admin key and the instance's own key reach `/instances/{id}/cloud`. Limited keys
   can send templates (`send` access) but never see the configuration.

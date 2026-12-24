@@ -216,6 +216,7 @@ Toda a configuração vem de variáveis de ambiente (`.env`). A lista completa v
 |---|---|---|
 | `FZ_ADMIN_KEY` | Chave de administrador do painel e das rotas de admin. **Obrigatória.** | — |
 | `DATABASE_URL` | Conexão com o PostgreSQL. **Obrigatória.** | — |
+| `FZ_DATA_KEY` | Cifra o token de acesso e a chave secreta do app do modo Cloud API no banco (32+ caracteres; o instalador gera uma). A `FZ_DATA_KEY_OLD` guarda a chave anterior durante a troca | vazia (sem cifra) |
 | `HTTP_PORT` | Porta da API e do painel | `8080` |
 | `PUBLIC_URL` | Endereço público da API como os clientes a alcançam; informado por `GET /` e usado pelo painel nos endereços da API e do MCP | — |
 | `PANEL_URL` | Endereço do painel; a raiz `/` dele abre o painel (que também fica sempre em `/dashboard/`) | — |

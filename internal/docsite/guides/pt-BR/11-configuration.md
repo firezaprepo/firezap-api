@@ -10,6 +10,8 @@ mensagem que diz qual é a variável.
 |---|---|
 | `FZ_ADMIN_KEY` | A chave de admin: painel e rotas de administração. No mínimo 24 caracteres; use um valor aleatório longo. |
 | `DATABASE_URL` | String de conexão do PostgreSQL (sessões, instâncias, fila de saída). |
+| `FZ_DATA_KEY` | Cifra o token de acesso e a chave secreta do app do modo Cloud API no banco. No mínimo 32 caracteres; o instalador gera uma. Vazia deixa os dois sem cifra. Veja [Cifra dos segredos da Meta](#cifra-dos-segredos-da-meta). |
+| `FZ_DATA_KEY_OLD` | A `FZ_DATA_KEY` anterior, só durante a troca de chave. |
 
 ## Servidor
 
@@ -101,5 +103,30 @@ desconectado), `firezap_webhook_events{state="failed"} > 0` (um receptor está r
 
 `GET /health` responde `{"status": "ok"}` sem chave enquanto o servidor HTTP está no ar: use para
 as checagens do contêiner e do balanceador de carga.
+
+## Cifra dos segredos da Meta
+
+Com a `FZ_DATA_KEY` definida, o token de acesso e a chave secreta do app de cada instância no
+[modo Cloud API](13-cloud-api.md) ficam cifrados no banco (AES-256-GCM). Assim, uma cópia só do
+banco, como um backup vazado, não revela os dois. A chave fica no `.env`, nunca no banco. Guarde
+uma cópia do `.env` junto dos backups, mas não no mesmo lugar dos dumps do banco.
+
+- **Ligar.** Defina a `FZ_DATA_KEY` (por exemplo, `openssl rand -base64 36`) e reinicie. Ao subir,
+  o servidor cifra o que estava gravado antes e registra `Cloud API secrets encrypted with
+  FZ_DATA_KEY`. Sem a chave, ele registra um aviso quando há algo sem cifra para proteger. As
+  instalações feitas com o `install.sh` ganham uma chave na instalação, ou no primeiro `--update`.
+- **Trocar a chave.** Passe a chave atual para a `FZ_DATA_KEY_OLD`, ponha a nova na `FZ_DATA_KEY` e
+  reinicie: tudo é cifrado de novo com a chave nova ao subir. Depois apague a `FZ_DATA_KEY_OLD` e
+  reinicie de novo.
+- **Perder a chave.** Nada decifra os segredos sem ela. O servidor sobe mesmo assim; cada instância
+  do modo Cloud API fica fora do ar com um erro dizendo isso, e volta a funcionar quando o token de
+  acesso e a chave secreta do app forem enviados de novo (`PUT /instances/{id}/cloud` com os dois).
+  O modo Web não é afetado.
+- **Voltar para uma versão anterior à 0.16.** Uma versão mais velha não conhece os valores cifrados
+  e os manda para a Meta como estão, e a Meta recusa. Depois de voltar, envie de novo o token de
+  acesso e a chave secreta do app de cada instância do modo Cloud API.
+
+O que ela não cobre: as sessões do WhatsApp do modo Web e os segredos de assinatura dos webhooks
+ficam gravados como estão. Proteja o banco e os backups dele como antes.
 
 > Nunca faça commit do seu `.env`. Use uma `FZ_ADMIN_KEY` longa e aleatória e sirva tudo por HTTPS.

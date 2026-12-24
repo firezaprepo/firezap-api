@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/firezaprepo/firezap-api/internal/seal"
 )
 
 // An instance in Cloud API mode has a row in fz_cloud: the Meta phone number it uses and the
@@ -39,6 +42,9 @@ CREATE INDEX IF NOT EXISTS fz_cloud_windows_last_in_idx ON fz_cloud_windows (las
 // ErrPhoneInUse is a Meta phone number already used by another instance.
 var ErrPhoneInUse = errors.New("this phone number id is already used by another instance")
 
+// ErrNoDataKey is a secret stored encrypted on a server started without FZ_DATA_KEY.
+var ErrNoDataKey = errors.New("cannot decrypt: the secrets are encrypted and FZ_DATA_KEY is not set")
+
 // CloudConfig is the Cloud API configuration of an instance.
 type CloudConfig struct {
 	PhoneNumberID string
@@ -48,6 +54,35 @@ type CloudConfig struct {
 	VerifyToken   string
 	GraphVersion  string
 	UpdatedAt     time.Time
+	// SecretsErr is set when the access token and app secret could not be decrypted (a
+	// different or missing FZ_DATA_KEY). Both are then empty: the instance cannot work until
+	// they are set again.
+	SecretsErr error
+}
+
+// The access token and the app secret are encrypted when the server has FZ_DATA_KEY. Each is
+// bound to its instance and column, so a value copied elsewhere does not decrypt.
+func whereToken(id string) string  { return "fz_cloud/" + id + "/access_token" }
+func whereSecret(id string) string { return "fz_cloud/" + id + "/app_secret" }
+
+// open decrypts one stored secret. stale is true when it should be written again sealed with
+// the current key.
+func (s *Store) open(stored, where string) (plain string, stale bool, err error) {
+	if s.box == nil {
+		if seal.IsSealed(stored) {
+			return "", false, ErrNoDataKey
+		}
+		return stored, false, nil
+	}
+	return s.box.Open(stored, where)
+}
+
+// seal encrypts one secret to store it, or leaves it as it is without FZ_DATA_KEY.
+func (s *Store) seal(plain, where string) (string, error) {
+	if s.box == nil {
+		return plain, nil
+	}
+	return s.box.Seal(plain, where)
 }
 
 // CloudConfigs returns the Cloud API configuration of every instance that has one.
@@ -62,8 +97,18 @@ func (s *Store) CloudConfigs(ctx context.Context) (map[string]CloudConfig, error
 	for rows.Next() {
 		var id string
 		var c CloudConfig
-		if err := rows.Scan(&id, &c.PhoneNumberID, &c.WabaID, &c.AccessToken, &c.AppSecret, &c.VerifyToken, &c.GraphVersion, &c.UpdatedAt); err != nil {
+		var token, secret string
+		if err := rows.Scan(&id, &c.PhoneNumberID, &c.WabaID, &token, &secret, &c.VerifyToken, &c.GraphVersion, &c.UpdatedAt); err != nil {
 			return nil, err
+		}
+		var errT, errS error
+		c.AccessToken, _, errT = s.open(token, whereToken(id))
+		c.AppSecret, _, errS = s.open(secret, whereSecret(id))
+		if errT == nil {
+			errT = errS // one reason is enough: both are cleared either way
+		}
+		if errT != nil {
+			c.AccessToken, c.AppSecret, c.SecretsErr = "", "", errT
 		}
 		out[id] = c
 	}
@@ -81,14 +126,88 @@ func (s *Store) SetCloud(ctx context.Context, id string, c CloudConfig) error {
 	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}
+	token, err := s.seal(c.AccessToken, whereToken(id))
+	if err != nil {
+		return err
+	}
+	secret, err := s.seal(c.AppSecret, whereSecret(id))
+	if err != nil {
+		return err
+	}
 	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO fz_cloud (instance_id, phone_number_id, waba_id, access_token, app_secret, verify_token, graph_version)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (instance_id) DO UPDATE SET phone_number_id = EXCLUDED.phone_number_id, waba_id = EXCLUDED.waba_id,
 			access_token = EXCLUDED.access_token, app_secret = EXCLUDED.app_secret, verify_token = EXCLUDED.verify_token,
 			graph_version = EXCLUDED.graph_version, updated_at = now()`,
-		id, c.PhoneNumberID, c.WabaID, c.AccessToken, c.AppSecret, c.VerifyToken, c.GraphVersion)
+		id, c.PhoneNumberID, c.WabaID, token, secret, c.VerifyToken, c.GraphVersion)
 	return err
+}
+
+// SealReport is what SealCloudSecrets found and did.
+type SealReport struct {
+	Sealed     int      // configurations encrypted now (they were plain, or under FZ_DATA_KEY_OLD)
+	Plain      int      // configurations left unencrypted because FZ_DATA_KEY is not set
+	Unreadable []string // instances whose secrets no key decrypts
+}
+
+// SealCloudSecrets runs at start. With FZ_DATA_KEY it encrypts the secrets stored before
+// encryption was turned on, and those still under the previous key (FZ_DATA_KEY_OLD), so a
+// key change finishes in one start. Without it, it only counts what is stored unencrypted.
+func (s *Store) SealCloudSecrets(ctx context.Context) (SealReport, error) {
+	var r SealReport
+	rows, err := s.db.QueryContext(ctx, `SELECT instance_id, access_token, app_secret FROM fz_cloud ORDER BY instance_id`)
+	if err != nil {
+		return r, err
+	}
+	type row struct{ id, token, secret string }
+	var all []row
+	for rows.Next() {
+		var x row
+		if err := rows.Scan(&x.id, &x.token, &x.secret); err != nil {
+			rows.Close()
+			return r, err
+		}
+		all = append(all, x)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return r, err
+	}
+	for _, x := range all {
+		token, staleT, errT := s.open(x.token, whereToken(x.id))
+		secret, staleS, errS := s.open(x.secret, whereSecret(x.id))
+		switch {
+		case errT != nil || errS != nil:
+			r.Unreadable = append(r.Unreadable, x.id)
+			continue
+		case s.box == nil:
+			if x.token != "" || x.secret != "" {
+				r.Plain++
+			}
+			continue
+		case !staleT && !staleS:
+			continue
+		}
+		newToken, err := s.box.Seal(token, whereToken(x.id))
+		if err != nil {
+			return r, err
+		}
+		newSecret, err := s.box.Seal(secret, whereSecret(x.id))
+		if err != nil {
+			return r, err
+		}
+		// Only if nobody changed the row in the meantime.
+		res, err := s.db.ExecContext(ctx, `UPDATE fz_cloud SET access_token = $2, app_secret = $3
+			WHERE instance_id = $1 AND access_token = $4 AND app_secret = $5`, x.id, newToken, newSecret, x.token, x.secret)
+		if err != nil {
+			return r, fmt.Errorf("encrypt the secrets of %s: %w", x.id, err)
+		}
+		if n, _ := res.RowsAffected(); n == 1 {
+			r.Sealed++
+		}
+	}
+	return r, nil
 }
 
 // DeleteCloud removes the Cloud API configuration: the instance goes back to Web mode.

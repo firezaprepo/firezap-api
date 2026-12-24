@@ -7,6 +7,19 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+### Security
+- The Cloud API access token and app secret are stored encrypted (AES-256-GCM) when `FZ_DATA_KEY`
+  is set, so a copy of the database alone, such as a leaked backup, does not reveal them. At start
+  the server encrypts what was stored before. Each value is bound to its instance and column. An
+  instance whose secrets the key cannot decrypt comes up offline with an error saying so, and
+  works again once its access token and app secret are sent again; the server itself still
+  starts. Going back to an older version needs the token and secret sent again.
+
+### Added
+- `FZ_DATA_KEY`, and `FZ_DATA_KEY_OLD` to change the key (values under the old key are encrypted
+  again at start). `install.sh` generates the key on install and adds one on `--update` (it never
+  replaces one).
+
 ## [0.15.0] - 2026-12-24
 
 ### Added

@@ -10,6 +10,8 @@ variable.
 |---|---|
 | `FZ_ADMIN_KEY` | The admin key: dashboard and admin routes. At least 24 characters; use a long random value. |
 | `DATABASE_URL` | PostgreSQL connection string (sessions, instances, outbox). |
+| `FZ_DATA_KEY` | Encrypts the Cloud API access token and app secret in the database. At least 32 characters; the installer generates one. Empty keeps them unencrypted. See [Encrypting the Meta secrets](#encrypting-the-meta-secrets). |
+| `FZ_DATA_KEY_OLD` | The previous `FZ_DATA_KEY`, only while changing the key. |
 
 ## Server
 
@@ -100,5 +102,30 @@ unlinked), `firezap_webhook_events{state="failed"} > 0` (a receiver is refusing 
 
 `GET /health` answers `{"status": "ok"}` without a key while the HTTP server runs: use it for
 container and load balancer checks.
+
+## Encrypting the Meta secrets
+
+With `FZ_DATA_KEY` set, the access token and app secret of each instance in
+[Cloud API mode](13-cloud-api.md) are stored encrypted (AES-256-GCM). A copy of the database alone,
+such as a leaked backup, then does not reveal them. The key stays in `.env`, never in the
+database. Keep a copy of `.env` with your backups, but not in the same place as the database dumps.
+
+- **Turning it on.** Set `FZ_DATA_KEY` (for example `openssl rand -base64 36`) and restart. At
+  start the server encrypts what was stored before and logs `Cloud API secrets encrypted with
+  FZ_DATA_KEY`. Without the key it logs a warning when there is anything unencrypted to protect.
+  Installations made with `install.sh` get a key on install, or on the first `--update`.
+- **Changing the key.** Move the current key to `FZ_DATA_KEY_OLD`, put the new one in
+  `FZ_DATA_KEY` and restart: everything is encrypted again with the new key at start. Then remove
+  `FZ_DATA_KEY_OLD` and restart again.
+- **Losing the key.** Nothing can decrypt the secrets without it. The server still starts; each
+  Cloud API instance comes up offline with an error saying so, and works again once its access
+  token and app secret are sent again (`PUT /instances/{id}/cloud` with both). Web mode is not
+  affected.
+- **Going back to a version before 0.16.** An older version does not know the encrypted values
+  and sends them to Meta as they are, which Meta refuses. After going back, send the access token
+  and app secret of each Cloud API instance again.
+
+What it does not cover: the WhatsApp sessions of Web mode and the webhook signing secrets are
+stored as they are. Protect the database and its backups as before.
 
 > Never commit your `.env` file. Use a long random `FZ_ADMIN_KEY` and serve everything over HTTPS.

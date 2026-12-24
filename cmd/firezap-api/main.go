@@ -29,6 +29,7 @@ import (
 	"github.com/firezaprepo/firezap-api/internal/dashboard"
 	"github.com/firezaprepo/firezap-api/internal/httpapi"
 	"github.com/firezaprepo/firezap-api/internal/instance"
+	"github.com/firezaprepo/firezap-api/internal/seal"
 	"github.com/firezaprepo/firezap-api/internal/store"
 	"github.com/firezaprepo/firezap-api/internal/webhook"
 )
@@ -71,6 +72,28 @@ func run() error {
 	st := store.New(db)
 	if err := st.Migrate(ctx); err != nil {
 		return fmt.Errorf("migrate: %w", err)
+	}
+	if cfg.DataKey != "" {
+		box, err := seal.New(cfg.DataKey, cfg.DataKeyOld)
+		if err != nil {
+			return fmt.Errorf("FZ_DATA_KEY: %w", err)
+		}
+		st.WithBox(box)
+	}
+	report, err := st.SealCloudSecrets(ctx)
+	if err != nil {
+		return fmt.Errorf("encrypt the Cloud API secrets: %w", err)
+	}
+	if report.Sealed > 0 {
+		log.Info("Cloud API secrets encrypted with FZ_DATA_KEY", "configurations", report.Sealed)
+	}
+	if report.Plain > 0 {
+		log.Warn("Cloud API secrets are stored unencrypted: set FZ_DATA_KEY (32 characters or more) to encrypt them",
+			"configurations", report.Plain)
+	}
+	if len(report.Unreadable) > 0 {
+		log.Error("Cloud API secrets that FZ_DATA_KEY (and FZ_DATA_KEY_OLD) cannot decrypt: those instances stay offline until their access token and app secret are set again",
+			"instances", report.Unreadable)
 	}
 
 	// The name shown on the phone under "Linked devices". With the platform left as unknown

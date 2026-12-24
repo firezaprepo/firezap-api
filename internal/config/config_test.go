@@ -177,3 +177,30 @@ func TestDBConnectTimeout(t *testing.T) {
 		t.Fatalf("0 must be refused: %v", err)
 	}
 }
+
+func TestDataKey(t *testing.T) {
+	base := func(extra map[string]string) map[string]string {
+		m := map[string]string{"FZ_ADMIN_KEY": strings.Repeat("k", 32), "DATABASE_URL": "postgres://x"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	cfg, err := load(env(base(nil)))
+	if err != nil || cfg.DataKey != "" {
+		t.Fatalf("without a data key: %q %v", cfg.DataKey, err)
+	}
+	cfg, err = load(env(base(map[string]string{"FZ_DATA_KEY": strings.Repeat("d", 32), "FZ_DATA_KEY_OLD": strings.Repeat("o", 40)})))
+	if err != nil || cfg.DataKey != strings.Repeat("d", 32) || cfg.DataKeyOld != strings.Repeat("o", 40) {
+		t.Fatalf("keys: %+v %v", cfg, err)
+	}
+	for _, bad := range []map[string]string{
+		{"FZ_DATA_KEY": "short"},
+		{"FZ_DATA_KEY": strings.Repeat("d", 32), "FZ_DATA_KEY_OLD": "short"},
+		{"FZ_DATA_KEY_OLD": strings.Repeat("o", 40)},
+	} {
+		if _, err := load(env(base(bad))); err == nil || !strings.Contains(err.Error(), "FZ_DATA_KEY") {
+			t.Errorf("%v: %v", bad, err)
+		}
+	}
+}

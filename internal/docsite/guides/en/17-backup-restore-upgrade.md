@@ -12,16 +12,21 @@ Everything the API knows lives in two places:
 | What | Where | What is in it |
 |---|---|---|
 | The database | Docker volume `firezap-api_pgdata` | Instances, WhatsApp sessions (the link to each phone), keys, webhooks, waiting events, labels, opt-outs, send log, Cloud API settings |
-| `.env` | `/opt/firezap-api/.env` | Admin key, database password, every setting |
+| `.env` | `/opt/firezap-api/.env` | Admin key, database password, `FZ_DATA_KEY`, every setting |
 
 Nothing is stored in files outside the database. The rest can be rebuilt:
 - the installer downloads `docker-compose.yml` and `install.sh` again, and writes a new `Caddyfile`;
 - Caddy requests new HTTPS certificates by itself.
 
 **A backup is as sensitive as the server.** The database holds the WhatsApp sessions: whoever has a
-copy can read and send as those numbers until each phone removes the linked device. It also holds
-the Cloud API tokens and app secrets, and the `.env` holds the admin key. Keep backups readable
-only by root, and encrypt them when they leave the machine.
+copy can read and send as those numbers until each phone removes the linked device. The `.env`
+holds the admin key and `FZ_DATA_KEY`, which decrypts the Cloud API tokens and app secrets stored
+in the database. Keep backups readable only by root, encrypt them when they leave the machine, and
+keep the copy of `.env` apart from the database dumps.
+
+**Without the `.env` the Cloud API secrets are lost.** A restore without the right `FZ_DATA_KEY`
+brings every Cloud API instance back offline, until its access token and app secret are sent
+again (see [Configuration](11-configuration.md)).
 
 ## Backup
 

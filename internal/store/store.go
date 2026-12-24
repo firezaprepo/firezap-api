@@ -10,6 +10,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/firezaprepo/firezap-api/internal/seal"
 )
 
 // ErrNotFound is returned when an instance does not exist.
@@ -52,12 +54,19 @@ type Settings struct {
 
 // Store reads and writes instance records.
 type Store struct {
-	db *sql.DB
+	db  *sql.DB
+	box *seal.Box // encrypts the Cloud API secrets; nil without FZ_DATA_KEY
 }
 
 // New wraps an open database connection.
 func New(db *sql.DB) *Store {
 	return &Store{db: db}
+}
+
+// WithBox turns on the encryption of the secrets kept in the database (FZ_DATA_KEY).
+func (s *Store) WithBox(b *seal.Box) *Store {
+	s.box = b
+	return s
 }
 
 const schema = `

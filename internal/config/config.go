@@ -14,7 +14,12 @@ import (
 // Config holds every setting the server needs. All values come from the environment
 // (see .env.example), so the same binary runs anywhere without rebuilding.
 type Config struct {
-	AdminKey    string
+	AdminKey string
+	// DataKey encrypts the secrets kept in the database (the Cloud API access token and app
+	// secret). Empty keeps them unencrypted, as before 0.16. DataKeyOld is the previous key
+	// during a key change: values under it are encrypted again with DataKey at start.
+	DataKey     string
+	DataKeyOld  string
 	DatabaseURL string
 	HTTPPort    int
 	PublicURL   string
@@ -113,6 +118,9 @@ var graphVersionRe = regexp.MustCompile(`^v[0-9]{1,2}\.[0-9]$`)
 // minAdminKeyLength guards against weak admin keys: the admin key controls every instance.
 const minAdminKeyLength = 24
 
+// minDataKeyLength is the shortest FZ_DATA_KEY accepted (kept in step with seal.MinKeyLength).
+const minDataKeyLength = 32
+
 // Load reads the configuration from the environment and validates it.
 func Load() (Config, error) {
 	return load(os.Getenv)
@@ -128,6 +136,8 @@ func load(getenv func(string) string) (Config, error) {
 
 	cfg := Config{
 		AdminKey:        get("FZ_ADMIN_KEY", ""),
+		DataKey:         get("FZ_DATA_KEY", ""),
+		DataKeyOld:      get("FZ_DATA_KEY_OLD", ""),
 		DatabaseURL:     get("DATABASE_URL", ""),
 		PublicURL:       strings.TrimRight(get("PUBLIC_URL", ""), "/"),
 		PanelURL:        strings.TrimRight(get("PANEL_URL", ""), "/"),
@@ -146,6 +156,14 @@ func load(getenv func(string) string) (Config, error) {
 		errs = append(errs, errors.New("FZ_ADMIN_KEY is required"))
 	} else if len(cfg.AdminKey) < minAdminKeyLength {
 		errs = append(errs, fmt.Errorf("FZ_ADMIN_KEY must have at least %d characters", minAdminKeyLength))
+	}
+	if cfg.DataKey != "" && len(cfg.DataKey) < minDataKeyLength {
+		errs = append(errs, fmt.Errorf("FZ_DATA_KEY must have at least %d characters", minDataKeyLength))
+	}
+	if cfg.DataKeyOld != "" && cfg.DataKey == "" {
+		errs = append(errs, errors.New("FZ_DATA_KEY_OLD needs FZ_DATA_KEY: the old key only decrypts, the new one encrypts again"))
+	} else if cfg.DataKeyOld != "" && len(cfg.DataKeyOld) < minDataKeyLength {
+		errs = append(errs, fmt.Errorf("FZ_DATA_KEY_OLD must have at least %d characters", minDataKeyLength))
 	}
 	if cfg.DatabaseURL == "" {
 		errs = append(errs, errors.New("DATABASE_URL is required"))

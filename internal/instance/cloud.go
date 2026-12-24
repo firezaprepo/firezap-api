@@ -35,6 +35,9 @@ var (
 	ErrOutsideWindow = errors.New("outside the 24-hour customer service window: the contact last wrote more than 24 hours ago, so only a template can be delivered (POST /instances/{id}/messages/template)")
 	// ErrInvalidTemplate is a template request that cannot work.
 	ErrInvalidTemplate = errors.New("invalid template")
+	// ErrCloudLocked is an instance whose access token and app secret could not be decrypted
+	// at start (FZ_DATA_KEY changed or is missing): nothing works until they are set again.
+	ErrCloudLocked = errors.New("the access token and app secret of this instance cannot be decrypted with this server's FZ_DATA_KEY: set them again with PUT /instances/{id}/cloud")
 )
 
 // serviceWindow is how long after a contact's last message free-form messages are delivered.
@@ -127,6 +130,9 @@ func (rt *runtime) account() (cloud.Account, error) {
 		return cloud.Account{}, ErrNotCloud
 	}
 	c := rt.cloud.cfg
+	if c.SecretsErr != nil {
+		return cloud.Account{}, ErrCloudLocked
+	}
 	return cloud.Account{PhoneNumberID: c.PhoneNumberID, Token: c.AccessToken, Version: c.GraphVersion}, nil
 }
 
@@ -142,6 +148,15 @@ func (m *Manager) restoreCloud(ctx context.Context) {
 	for id, cfg := range cfgs {
 		rt, err := m.get(id)
 		if err != nil {
+			continue
+		}
+		if cfg.SecretsErr != nil {
+			m.log.Error("restore: Cloud API secrets cannot be decrypted; set the access token and app secret again",
+				"instance", id, "error", cfg.SecretsErr)
+			rt.mu.Lock()
+			rt.cloud = &cloudState{cfg: cfg, lastErr: ErrCloudLocked.Error()}
+			rt.status = StatusDisconnected
+			rt.mu.Unlock()
 			continue
 		}
 		rt.mu.Lock()
@@ -161,7 +176,7 @@ func (m *Manager) restoreCloud(ctx context.Context) {
 func (m *Manager) checkCloud(rt *runtime) error {
 	acct, err := rt.account()
 	if err != nil {
-		return err
+		return err // ErrCloudLocked: Meta cannot be asked without the token
 	}
 	if m.cloudAPI == nil {
 		return fmt.Errorf("%w: the Cloud API client is not configured", ErrCloudConfig)
@@ -255,6 +270,8 @@ func (m *Manager) ConfigureCloud(ctx context.Context, id string, in CloudSetup) 
 		return CloudView{}, fmt.Errorf("%w: phoneNumberId must be the numeric id of the phone number in Meta's WhatsApp Manager", ErrCloudConfig)
 	case cfg.WabaID != "" && !cloud.ValidID(cfg.WabaID):
 		return CloudView{}, fmt.Errorf("%w: wabaId must be the numeric id of the WhatsApp Business Account", ErrCloudConfig)
+	case prev != nil && prev.SecretsErr != nil && (in.AccessToken == "" || in.AppSecret == ""):
+		return CloudView{}, fmt.Errorf("%w: the stored access token and app secret cannot be decrypted with this server's FZ_DATA_KEY: send both again", ErrCloudConfig)
 	case cfg.AccessToken == "" || len(cfg.AccessToken) > 1024 || strings.ContainsAny(cfg.AccessToken, " \t\r\n"):
 		return CloudView{}, fmt.Errorf("%w: accessToken is required (a system user token of the Meta app)", ErrCloudConfig)
 	case cfg.AppSecret == "" || len(cfg.AppSecret) > 256 || strings.ContainsAny(cfg.AppSecret, " \t\r\n"):

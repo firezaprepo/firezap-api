@@ -684,7 +684,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, instance.ErrNotConnected), errors.Is(err, instance.ErrAlreadyLinked),
 		errors.Is(err, instance.ErrCloudUnsupported), errors.Is(err, instance.ErrNotCloud),
-		errors.Is(err, instance.ErrOptedOut), errors.Is(err, instance.ErrSendLogOff):
+		errors.Is(err, instance.ErrOptedOut), errors.Is(err, instance.ErrSendLogOff),
+		errors.Is(err, instance.ErrCloudLocked):
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, instance.ErrCloudConfig), errors.Is(err, instance.ErrInvalidTemplate),
 		errors.Is(err, instance.ErrInvalidInteractive), errors.Is(err, instance.ErrInvalidOptOut),
