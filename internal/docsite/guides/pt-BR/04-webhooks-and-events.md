@@ -121,6 +121,10 @@ sozinho: espere um `disconnected` seguido de `connected`.
 pode cobrir vários `ids`. Em grupo cada membro manda a própria confirmação, identificada por
 `participant` e `participantPn`. Confirmação de leitura só chega de quem deixa ela ligada.
 
+O mesmo recibo pode chegar mais de uma vez, cada um com o seu `id` de evento: o WhatsApp manda um
+por aparelho da pessoa (celular, WhatsApp Web, computador). Trate o `status` como um estado que só
+anda para a frente (`delivered` → `read` → `played`) e guarde o mais adiantado que você já viu.
+
 ### group.update
 
 Só vêm os campos que mudaram:

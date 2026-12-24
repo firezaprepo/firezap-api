@@ -120,6 +120,10 @@ without a scan (for example `timeout`). A linked number that drops reconnects by
 cover several `ids`. In a group each member sends their own receipt, identified by `participant`
 and `participantPn`. Read receipts only arrive from people who have them turned on.
 
+The same receipt may arrive more than once, each with its own event `id`: WhatsApp sends one for
+each device of the person (phone, WhatsApp Web, desktop). Treat `status` as a state that only moves
+forward (`delivered` → `read` → `played`) and keep the furthest one you have seen.
+
 ### group.update
 
 Only the fields that changed are present:
