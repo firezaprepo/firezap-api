@@ -32,7 +32,7 @@ import (
 )
 
 // Version is the API version reported by the root endpoint.
-const Version = "0.13.2"
+const Version = "0.14.0"
 
 // whatsappRetryAfter is the wait, in seconds, suggested when WhatsApp itself rate limits.
 const whatsappRetryAfter = 60

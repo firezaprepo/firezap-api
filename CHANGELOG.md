@@ -7,6 +7,8 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-24
+
 ### Added
 - Limited keys can expire: `expiresAt` when creating one; an expired key answers `401`. The
   dashboard offers 7, 30, 90 or 365 days.
@@ -325,6 +327,7 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - `chatType` in `message.received`; `senderPn`/`chatPn` with the phone number when WhatsApp uses a
   LID; webhook address policy against SSRF.
 
+[0.14.0]: https://github.com/firezaprepo/firezap-api/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/firezaprepo/firezap-api/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/firezaprepo/firezap-api/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/firezaprepo/firezap-api/compare/v0.12.0...v0.13.0

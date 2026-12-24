@@ -11,6 +11,29 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.14.0 — 2026-12-24
+
+### Added
+
+- Limited keys can expire (`expiresAt`); an expired key answers `401`. The dashboard offers 7, 30,
+  90 or 365 days.
+- `POST /instances/{id}/key` takes `{"revokeKeys": true}` to revoke every limited key in the same
+  step, for after a leak. The dashboard has a box for it.
+- `MEDIA_MEMORY_MB` (default 512): memory that requests carrying files may hold at once.
+
+### Security
+
+- 10 wrong keys from one address within 10 minutes block it for 15 minutes (`429`), unless it used
+  a right key in the last 24 hours.
+- Requests carrying files share `MEDIA_MEMORY_MB`: many large files wait for each other (up to a
+  minute, then `503`).
+- At most 10 open event streams per key and 200 on the server.
+- A key limited to some chats counts labels over its own chats and sees only its groups in a
+  community.
+- Webhook and media URLs: documentation, benchmarking and reserved ranges are blocked, and the IPv4
+  inside NAT64 and 6to4 addresses is checked.
+- At most 3 opt-out/opt-in confirmations per contact an hour.
+
 ## 0.13.2 — 2026-12-23
 
 ### Security

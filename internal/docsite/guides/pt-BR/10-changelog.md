@@ -12,6 +12,30 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.14.0 — 24/12/2026
+
+### Novo
+
+- Chaves limitadas podem ter validade (`expiresAt`); a chave vencida responde `401`. O painel
+  oferece 7, 30, 90 ou 365 dias.
+- `POST /instances/{id}/key` aceita `{"revokeKeys": true}` para revogar todas as chaves limitadas
+  no mesmo passo, para depois de um vazamento. O painel tem uma caixa para isso.
+- `MEDIA_MEMORY_MB` (padrão 512): memória que as requisições com arquivo podem ocupar ao mesmo
+  tempo.
+
+### Segurança
+
+- 10 chaves erradas do mesmo endereço em 10 minutos bloqueiam o endereço por 15 minutos (`429`), a
+  menos que ele tenha usado uma chave certa nas últimas 24 horas.
+- Requisições com arquivo dividem o `MEDIA_MEMORY_MB`: muitos arquivos grandes esperam uns pelos
+  outros (até um minuto, depois `503`).
+- No máximo 10 fluxos de eventos abertos por chave e 200 no servidor.
+- Uma chave limitada a alguns chats conta as etiquetas só nos chats dela e vê só os grupos dela
+  numa comunidade.
+- URLs de webhook e de mídia: faixas de documentação, de benchmark e reservadas são barradas, e o
+  IPv4 de dentro de endereços NAT64 e 6to4 é conferido.
+- No máximo 3 confirmações de descadastro/volta por contato por hora.
+
 ## 0.13.2 — 23/12/2026
 
 ### Segurança
