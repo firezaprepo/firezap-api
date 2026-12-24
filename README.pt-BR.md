@@ -16,7 +16,8 @@
 > **Antes da v1.0.** Todos os recursos abaixo já foram publicados e estão em uso em produção. Até a
 > v1.0, uma versão nova (0.x) ainda pode mudar uma rota ou um campo: leia o
 > [changelog](CHANGELOG.md) antes de atualizar e fixe a versão que você testou com
-> `--version X.Y.Z` (veja o [roadmap](#roadmap)).
+> `--version X.Y.Z` (veja o [roadmap](#roadmap)). O que fica estável a partir da v1.0 está em
+> [Versões e compatibilidade](https://github.com/firezaprepo/firezap-api/blob/main/internal/docsite/guides/pt-BR/18-versions-and-compatibility.md).
 
 ---
 

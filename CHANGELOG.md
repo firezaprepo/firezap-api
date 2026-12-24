@@ -13,6 +13,8 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
   `rate_limited`, `cloud_locked`…), next to the message. Integrations can branch on it instead of
   comparing English messages. The list is the `ErrorCode` schema of the OpenAPI reference and the
   Errors guide; new codes may be added, none is renamed.
+- Guide "Versions and compatibility" (`/docs/`, English and Portuguese): what an integration can
+  rely on from v1.0 on, what may change in any version, deprecation, and which versions get fixes.
 
 ### Changed
 

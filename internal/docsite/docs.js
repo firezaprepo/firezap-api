@@ -22,6 +22,7 @@
     { id: "10-changelog", en: "Changelog", pt: "Novidades" },
     { id: "11-configuration", en: "Configuration", pt: "Configuração" },
     { id: "17-backup-restore-upgrade", en: "Backup, restore and upgrade", pt: "Backup, restauração e atualização" },
+    { id: "18-versions-and-compatibility", en: "Versions and compatibility", pt: "Versões e compatibilidade" },
   ];
 
   const UI = {
@@ -662,7 +663,8 @@
     const users = ops.filter((o) => JSON.stringify(o.op).includes('"#/components/schemas/' + name + '"'));
     const nodes = [el("p", { class: "tagline", text: t("schemas") }), el("h1", { class: "mono", text: name })];
     if (s.description) nodes.push(markdown(s.description));
-    nodes.push(fields(s));
+    // A schema without properties (a string with an enum, say) would repeat its description below.
+    nodes.push(fields(s.properties ? s : { ...s, description: undefined }));
     const ex = example({ $ref: "#/components/schemas/" + name });
     if (ex !== null) nodes.push(el("h2", { text: t("example") }), codeBox(JSON.stringify(ex, null, 2), "json"));
     if (users.length) {

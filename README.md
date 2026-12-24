@@ -16,6 +16,7 @@
 > **Before v1.0.** Every feature below is released and in production use. Until v1.0, a new minor
 > version (0.x) may still change a route or a field, so read the [changelog](CHANGELOG.md) before
 > upgrading, and pin the version you tested with `--version X.Y.Z` (see the [roadmap](#roadmap)).
+> What stays stable from v1.0 on is in [Versions and compatibility](https://github.com/firezaprepo/firezap-api/blob/main/internal/docsite/guides/en/18-versions-and-compatibility.md).
 
 ---
 
