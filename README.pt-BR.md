@@ -187,8 +187,10 @@ perguntas:
 sudo bash install.sh --domain api.exemplo.com.br --email voce@exemplo.com.br --lang pt-BR --yes
 ```
 
-Para atualizar depois: `sudo bash /opt/firezap-api/install.sh --update` (chaves e dados são
-mantidos). `--dry-run` confere tudo e mostra o que seria feito sem mudar nada.
+Para atualizar depois: `sudo bash /opt/firezap-api/install.sh --update --version X.Y.Z` (chaves e
+dados são mantidos). `--dry-run` confere tudo e mostra o que seria feito sem mudar nada. Antes de
+atualizar, e todo dia, faça backup do banco: veja
+[Backup, restauração e atualização](https://github.com/firezaprepo/firezap-api/blob/main/internal/docsite/guides/pt-BR/17-backup-restore-upgrade.md).
 
 ### Manual (Docker Compose)
 

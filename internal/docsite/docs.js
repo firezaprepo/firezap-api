@@ -21,6 +21,7 @@
     { id: "09-glossary", en: "Glossary", pt: "Glossário" },
     { id: "10-changelog", en: "Changelog", pt: "Novidades" },
     { id: "11-configuration", en: "Configuration", pt: "Configuração" },
+    { id: "17-backup-restore-upgrade", en: "Backup, restore and upgrade", pt: "Backup, restauração e atualização" },
   ];
 
   const UI = {
@@ -126,6 +127,14 @@
         if (href) {
           const a = el("a", { href }, inline(m[4]));
           if (/^https?:/i.test(href)) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+          // "#heading" points inside the same guide. The page routes on the hash ("#/guide/…"),
+          // so following it would open "not found": scroll to the heading instead.
+          if (/^#[^/]/.test(href)) {
+            a.addEventListener("click", (e) => {
+              const target = document.getElementById(href.slice(1));
+              if (target) { e.preventDefault(); target.scrollIntoView(); }
+            });
+          }
           out.push(a);
         } else out.push(...inline(m[4]));
       } else if (m[6] !== undefined) out.push(el("em", null, inline(m[6])));

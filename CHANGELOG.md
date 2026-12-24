@@ -7,6 +7,22 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+### Added
+- Guide "Backup, restore and upgrade" (`/docs/`, English and Portuguese): what to keep, a daily
+  backup script, restoring on the same or a new server, upgrading and going back. Every step was
+  run on a test installation.
+- `install.sh --update --version X.Y.Z` moves to that version. Before, `--update` kept the version
+  written in `.env`, so an installation fixed at a version stayed on it while the installer said
+  "updated". `--update` now waits for the API and prints the version that is running, and warns
+  when `.env` fixes the version.
+
+### Fixed
+- Links to a heading inside the same guide (such as "Limited keys" in Authentication) opened
+  "not found" on the documentation page; they now scroll to the heading.
+- `install.sh` checks that piped into `grep -q` (port in use, existing containers, firewall,
+  health) could, under `pipefail`, take a match for no match when the command before `grep` was
+  still writing (shellcheck SC2337).
+
 ## [0.14.1] - 2026-12-24
 
 ### Fixed

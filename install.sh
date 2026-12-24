@@ -10,7 +10,8 @@
 # Without questions:
 #   sudo bash install.sh --domain api.example.com --email you@example.com --yes
 #
-# Update to the latest version (keeps keys and data):  sudo bash /opt/firezap-api/install.sh --update
+# Update (keeps keys and data):  sudo bash /opt/firezap-api/install.sh --update [--version X.Y.Z]
+# Backup, restore and upgrade steps: the "Backup, restore and upgrade" guide at /docs/.
 #
 # HTTPS: with a domain (one A record pointing to the server) Caddy gets a Let's Encrypt
 # certificate by itself. Without a domain the server's IP is used with a self-signed
@@ -29,6 +30,7 @@ LANGUAGE=""
 PORT="8080"
 MODE="" # caddy | proxy
 UPDATE=0
+VERSION_GIVEN=0
 DRY_RUN=0
 ASSUME_YES=0
 NO_DOMAIN=0
@@ -57,7 +59,7 @@ Options:
   --port N              Local port of the API on 127.0.0.1 (default 8080)
   --version TAG         Image tag to run (default latest)
   --dir PATH            Install directory (default /opt/firezap-api)
-  --update              Update an existing installation to the latest version
+  --update              Update an existing installation (with --version: to that version)
   --yes                 Do not ask for confirmation
   --dry-run             Check everything and show what would be done, without changing anything
   -h, --help            Show this help
@@ -73,7 +75,7 @@ Opções:
   --port N              Porta local da API em 127.0.0.1 (padrão 8080)
   --version TAG         Versão da imagem (padrão latest)
   --dir CAMINHO         Pasta da instalação (padrão /opt/firezap-api)
-  --update              Atualizar uma instalação existente para a última versão
+  --update              Atualizar uma instalação existente (com --version: para essa versão)
   --yes                 Não pedir confirmação
   --dry-run             Conferir tudo e mostrar o que seria feito, sem mudar nada
   -h, --help            Mostrar esta ajuda
@@ -89,7 +91,7 @@ while [ $# -gt 0 ]; do
     --lang)                LANGUAGE="${2:-}"; shift 2 ;;
     --behind-proxy)        MODE="proxy"; shift ;;
     --port)                PORT="${2:-}"; shift 2 ;;
-    --version)             IMAGE_TAG="${2:-}"; shift 2 ;;
+    --version)             IMAGE_TAG="${2:-}"; VERSION_GIVEN=1; shift 2 ;;
     --dir)                 DIR="${2:-}"; shift 2 ;;
     --branch)              BRANCH="${2:-}"; shift 2 ;;
     --update)              UPDATE=1; shift ;;
@@ -116,8 +118,8 @@ valid_domain() { [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$
 valid_ipv4()   { [[ "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
 valid_email()  { [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]; }
 clean_domain() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's#^https?://##; s#[/:].*$##'; }
-port_busy()    { command -v ss >/dev/null && ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
-ours()         { docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^firezap-api-$1"; }
+port_busy()    { command -v ss >/dev/null && [ -n "$(ss -ltnH "sport = :$1" 2>/dev/null)" ]; }
+ours()         { grep -q "^firezap-api-$1" <<<"$(docker ps --format '{{.Names}}' 2>/dev/null)"; }
 
 run() { # run a command, or only print it in --dry-run
   if [ "$DRY_RUN" = 1 ]; then printf '    [dry-run] %s\n' "$*"; else "$@"; fi
@@ -188,15 +190,37 @@ install_docker() {
 # ── Update ───────────────────────────────────────────────────────────────────
 if [ "$UPDATE" = 1 ]; then
   [ -f "$DIR/.env" ] && [ -f "$DIR/docker-compose.yml" ] || die "$(m "no installation found in $DIR" "nenhuma instalação encontrada em $DIR")"
+  env_value() { sed -n "s/^$1=//p" "$DIR/.env" | tail -n 1; }
+  CURRENT="$(env_value FZ_VERSION)"; [ -n "$CURRENT" ] || CURRENT="latest"
   info "$(m "Updating FireZAP API" "Atualizando a FireZAP API")"
   fetch deploy/docker-compose.yml "$DIR/docker-compose.yml"
   fetch install.sh "$DIR/install.sh"
-  if [ "$DRY_RUN" = 0 ]; then
-    compose pull --quiet
-    compose up -d --remove-orphans
-    docker image prune -f >/dev/null 2>&1 || true
+  if [ "$VERSION_GIVEN" = 1 ]; then
+    # The version lives in .env (FZ_VERSION): docker compose reads it from there on every start.
+    if [ "$DRY_RUN" = 1 ]; then printf '    [dry-run] FZ_VERSION=%s in %s/.env\n' "$IMAGE_TAG" "$DIR"
+    elif grep -q '^FZ_VERSION=' "$DIR/.env"; then sed -i "s#^FZ_VERSION=.*#FZ_VERSION=$IMAGE_TAG#" "$DIR/.env"
+    else printf 'FZ_VERSION=%s\n' "$IMAGE_TAG" >>"$DIR/.env"; fi
+    ok "$(m "version" "versão"): $CURRENT → $IMAGE_TAG"
+  elif [ "$CURRENT" != "latest" ]; then
+    warn "$(m "FZ_VERSION is fixed at $CURRENT in $DIR/.env, so the API stays on it (only PostgreSQL and Caddy are refreshed). To change versions: --update --version X.Y.Z" \
+              "FZ_VERSION está fixado em $CURRENT no $DIR/.env, então a API continua nele (só o PostgreSQL e o Caddy são renovados). Para trocar de versão: --update --version X.Y.Z")"
   fi
-  ok "$(m "updated" "atualizada")"
+  if [ "$DRY_RUN" = 1 ]; then
+    printf '    [dry-run] cd %s && docker compose pull && docker compose up -d\n' "$DIR"
+    exit 0
+  fi
+  compose pull --quiet
+  compose up -d --remove-orphans
+  docker image prune -f >/dev/null 2>&1 || true
+  LOCAL_PORT="$(env_value FZ_LOCAL_PORT)"; [ -n "$LOCAL_PORT" ] || LOCAL_PORT=8080
+  RUNNING=""
+  for _ in $(seq 1 60); do
+    RUNNING="$(curl -fsS --max-time 3 "http://127.0.0.1:$LOCAL_PORT/" 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' || true)"
+    [ -z "$RUNNING" ] || break
+    sleep 2
+  done
+  [ -n "$RUNNING" ] || die "$(m "the API did not start: cd $DIR && docker compose logs api" "a API não subiu: cd $DIR && docker compose logs api")"
+  ok "$(m "updated: running $RUNNING" "atualizada: rodando a $RUNNING")"
   exit 0
 fi
 
@@ -337,7 +361,7 @@ fi
 
 # Firewall: only opens the ports when ufw is already active (never turns it on: that could lock
 # you out of SSH on a custom port).
-if [ "$MODE" = caddy ] && command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+if [ "$MODE" = caddy ] && command -v ufw >/dev/null && grep -q "Status: active" <<<"$(ufw status 2>/dev/null)"; then
   run ufw allow 80/tcp >/dev/null
   run ufw allow 443 >/dev/null
   ok "$(m "firewall (ufw): ports 80 and 443 opened" "firewall (ufw): portas 80 e 443 liberadas")"
@@ -355,7 +379,7 @@ compose up -d --remove-orphans
 
 healthy=0
 for _ in $(seq 1 60); do
-  if curl -fsS --max-time 3 "http://127.0.0.1:$PORT/health" 2>/dev/null | grep -q '"ok"'; then healthy=1; break; fi
+  if grep -q '"ok"' <<<"$(curl -fsS --max-time 3 "http://127.0.0.1:$PORT/health" 2>/dev/null)"; then healthy=1; break; fi
   sleep 2
 done
 [ "$healthy" = 1 ] || die "$(m "the API did not start: cd $DIR && docker compose logs api" "a API não subiu: cd $DIR && docker compose logs api")"

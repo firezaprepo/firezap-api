@@ -185,8 +185,10 @@ Messages are in Portuguese when the system is (or with `--lang pt-BR`). Without 
 sudo bash install.sh --domain api.example.com --email you@example.com --lang en --yes
 ```
 
-Update later with `sudo bash /opt/firezap-api/install.sh --update` (keys and data are kept).
-`--dry-run` checks everything and shows what would be done without changing anything.
+Update later with `sudo bash /opt/firezap-api/install.sh --update --version X.Y.Z` (keys and data
+are kept). `--dry-run` checks everything and shows what would be done without changing anything.
+Before updating, and every day, back up the database: see
+[Backup, restore and upgrade](https://github.com/firezaprepo/firezap-api/blob/main/internal/docsite/guides/en/17-backup-restore-upgrade.md).
 
 ### Manual (Docker Compose)
 
