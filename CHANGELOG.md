@@ -7,6 +7,8 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-24
+
 ### Added
 - Guide "Backup, restore and upgrade" (`/docs/`, English and Portuguese): what to keep, a daily
   backup script, restoring on the same or a new server, upgrading and going back. Every step was
@@ -366,6 +368,7 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 - `chatType` in `message.received`; `senderPn`/`chatPn` with the phone number when WhatsApp uses a
   LID; webhook address policy against SSRF.
 
+[0.15.0]: https://github.com/firezaprepo/firezap-api/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/firezaprepo/firezap-api/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/firezaprepo/firezap-api/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/firezaprepo/firezap-api/compare/v0.13.1...v0.13.2

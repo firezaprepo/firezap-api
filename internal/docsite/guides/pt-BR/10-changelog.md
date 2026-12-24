@@ -12,6 +12,22 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.15.0 — 24/12/2026
+
+### Novo
+
+- Guia [Backup, restauração e atualização](17-backup-restore-upgrade.md): o que guardar, um script
+  de backup diário, restauração no mesmo servidor ou num novo, atualização e volta de versão.
+- `install.sh --update --version X.Y.Z` vai para essa versão, mostra a versão que ficou rodando e
+  avisa quando o `.env` fixa a versão (antes, uma versão fixa ficava onde estava e o instalador
+  dizia "atualizada").
+
+### Corrigido
+
+- Links para um título dentro do mesmo guia abriam "não encontrado"; agora rolam até o título.
+- Quatro checagens do `install.sh` podiam ler um acerto como falha com `pipefail` (SC2337 do
+  shellcheck).
+
 ## 0.14.1 — 24/12/2026
 
 ### Corrigido

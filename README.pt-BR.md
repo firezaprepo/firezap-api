@@ -729,6 +729,7 @@ ficar numa versão, instale com `--version X.Y.Z` (ou defina `FZ_VERSION` no `.e
 - [x] **v0.12** — Localização, enquetes com evento de voto, status e perfil do próprio número
 - [x] **v0.13** — Organizar conversas (arquivar, fixar, silenciar, não lida, apagar), bloquear pessoas, privacidade
 - [x] **v0.14** — Freio para chaves erradas, limite de memória para arquivos e de fluxos de eventos; chaves limitadas com validade e revogadas junto na troca de chave
+- [x] **v0.15** — Guia de backup, restauração e atualização; `install.sh --update --version`
 - [ ] **v1.0** — Ajustes para produção
 
 Ideias e prioridades são discutidas nas [Issues](https://github.com/firezaprepo/firezap-api/issues).
