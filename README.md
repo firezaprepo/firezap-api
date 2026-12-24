@@ -230,6 +230,7 @@ All settings come from environment variables (`.env`). The full list will live i
 | `WEBHOOK_TIMEOUT` | Webhook request timeout, in seconds | `10` |
 | `WEBHOOK_FAILED_RETENTION_HOURS` | How long events that could not be delivered are kept to be sent again (`0` = drop them) | `72` |
 | `DB_CONNECT_TIMEOUT_SECONDS` | How long the server keeps trying to reach the database when it starts | `120` |
+| `DB_MAX_CONNS` | Database connections the server keeps open (keep it below PostgreSQL's `max_connections`) | `40` |
 | `WEBHOOK_ALLOW_PRIVATE` | Allow webhooks to loopback and private networks (same host or Docker network). Keep `false` if other people can set webhooks; cloud metadata stays blocked | `false` |
 | `DEFAULT_LANGUAGE` | Dashboard language: `en` or `pt-BR` | `en` |
 | `DEVICE_NAME` | Name the phone shows under "Linked devices" (up to 50 characters). Sent when a number is linked: numbers already linked keep their old name until linked again | `FireZAP` |
@@ -365,7 +366,8 @@ loses nothing. Events that still fail are kept for `WEBHOOK_FAILED_RETENTION_HOU
 default): list them with `GET /instances/{id}/webhook/failures`, and send them again (`…/retry`)
 or drop them (`…/discard`) — or do it in the dashboard. Retries go to the webhook URL configured
 *now*, so fixing a wrong URL is enough. The outbox keeps an event only until it is delivered; it
-is not a message history.
+is not a message history. Each webhook has its own delivery lane: a receiver that is down is
+paused and probed, and never delays the events of the other instances.
 
 Delivery is **at least once**: an event whose answer was lost may arrive twice. Every event has a
 unique `id` — ignore an `id` you already processed. `GET /instances/{id}` shows `webhook.pending`

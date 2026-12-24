@@ -70,6 +70,7 @@ type Dispatcher struct {
 	// outboxRetries replaces Retries when set (tests).
 	outboxRetries []time.Duration
 
+	lanes   *lanes                 // one delivery lane per webhook (see outbox.go)
 	global  atomic.Pointer[Target] // the webhook that receives every instance's events
 	monitor *Monitor               // live viewers of the events (GET /events)
 }
@@ -84,6 +85,7 @@ func NewDispatcher(timeout time.Duration, log *slog.Logger, policy AddressPolicy
 		log:         log,
 		retryDelays: []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second},
 		wake:        make(chan struct{}, 1),
+		lanes:       newLanes(),
 		monitor:     NewMonitor(),
 	}
 }
@@ -211,7 +213,7 @@ func (d *Dispatcher) send(target Target, body []byte) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("unexpected status %d", resp.StatusCode)
+		return statusError{resp.StatusCode}
 	}
 	return nil
 }

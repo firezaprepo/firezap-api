@@ -71,16 +71,36 @@ func (s *Store) SetGlobalWebhook(ctx context.Context, url, secret string) error 
 	return err
 }
 
-// Claim takes up to limit events that are due and hides them from other claims for lease, so
-// a delivery that hangs or a crash in the middle makes the event due again instead of losing
-// it. The webhook URL and secret are read now, not when the event was written: after the user
-// fixes a wrong URL, the retries go to the right one.
-func (o *Outbox) Claim(ctx context.Context, limit int, lease time.Duration) ([]webhook.Item, error) {
+// Claim takes the due events the request asks for and hides them from other claims for the
+// lease, so a delivery that hangs or a crash in the middle makes the event due again instead
+// of losing it. The webhook URL and secret are read now, not when the event was written: after
+// the user fixes a wrong URL, the retries go to the right one.
+//
+// Oldest first, but at most PerInstance events of one instance's webhook (PerGlobal of the
+// global one), and none of the webhooks the dispatcher left out: one webhook with a long
+// backlog, or one that is down, cannot take the turn of the others. Only the 2000 oldest due
+// events are looked at, to keep the query cheap when a backlog is large.
+func (o *Outbox) Claim(ctx context.Context, req webhook.ClaimRequest) ([]webhook.Item, error) {
+	skip := req.Skip
+	if skip == nil {
+		skip = []string{} // NULL would match nothing
+	}
 	rows, err := o.s.db.QueryContext(ctx, `
 		WITH due AS (
-			SELECT id FROM fz_webhook_outbox
-			WHERE status = 'pending' AND next_attempt_at <= now()
-			ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED
+			SELECT id FROM fz_webhook_outbox WHERE id IN (
+				SELECT id FROM (
+					SELECT id, global,
+					       row_number() OVER (PARTITION BY CASE WHEN global THEN NULL ELSE instance_id END ORDER BY id) AS n
+					FROM (
+						SELECT id, instance_id, global FROM fz_webhook_outbox
+						WHERE status = 'pending' AND next_attempt_at <= now()
+						  AND NOT (global AND $3) AND (global OR instance_id <> ALL($4))
+						ORDER BY id LIMIT 2000
+					) oldest
+				) ranked
+				WHERE n <= CASE WHEN global THEN $6::bigint ELSE $5::bigint END
+				ORDER BY id LIMIT $1)
+			FOR UPDATE SKIP LOCKED
 		), claimed AS (
 			UPDATE fz_webhook_outbox o SET next_attempt_at = now() + make_interval(secs => $2)
 			FROM due WHERE o.id = due.id
@@ -91,7 +111,7 @@ func (o *Outbox) Claim(ctx context.Context, limit int, lease time.Duration) ([]w
 		       CASE WHEN c.global THEN COALESCE(g.secret, '') ELSE i.webhook_secret END
 		FROM claimed c JOIN fz_instances i ON i.id = c.instance_id
 		LEFT JOIN fz_global_webhook g ON g.id
-		ORDER BY c.id`, limit, lease.Seconds())
+		ORDER BY c.id`, req.Limit, req.Lease.Seconds(), req.SkipGlobal, skip, req.PerInstance, req.PerGlobal)
 	if err != nil {
 		return nil, err
 	}
@@ -132,6 +152,27 @@ func (o *Outbox) Fail(ctx context.Context, id int64, attempts int, lastErr strin
 	return err
 }
 
+// Expire gives up the pending events of one webhook (instanceID, or "" for the global one)
+// written more than age ago: their receiver has been down all that time. keep = false deletes
+// them instead of keeping them as failed.
+func (o *Outbox) Expire(ctx context.Context, instanceID string, age time.Duration, lastErr string, keep bool) (int64, error) {
+	global, id := scope(instanceID)
+	where := `status = 'pending' AND global = $1 AND ($1 OR instance_id = $2)
+		AND created_at < now() - make_interval(secs => $3)`
+	var res sql.Result
+	var err error
+	if keep {
+		res, err = o.s.db.ExecContext(ctx, `UPDATE fz_webhook_outbox SET status = 'failed', failed_at = now(), last_error = $4
+			WHERE `+where, global, id, age.Seconds(), lastErr)
+	} else {
+		res, err = o.s.db.ExecContext(ctx, `DELETE FROM fz_webhook_outbox WHERE `+where, global, id, age.Seconds())
+	}
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // Purge deletes failed events older than the retention.
 func (o *Outbox) Purge(ctx context.Context, retention time.Duration) (int64, error) {
 	res, err := o.s.db.ExecContext(ctx,
@@ -165,6 +206,15 @@ func (o *Outbox) Counts(ctx context.Context) (map[string]webhook.Counts, error) 
 		out[id] = c
 	}
 	return out, rows.Err()
+}
+
+// CountsFor returns how many events wait and how many failed for one instance's webhook.
+func (o *Outbox) CountsFor(ctx context.Context, instanceID string) (webhook.Counts, error) {
+	var c webhook.Counts
+	err := o.s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FILTER (WHERE status = 'pending'), COUNT(*) FILTER (WHERE status = 'failed')
+		FROM fz_webhook_outbox WHERE instance_id = $1 AND NOT global`, instanceID).Scan(&c.Pending, &c.Failed)
+	return c, err
 }
 
 // GlobalCounts returns how many events wait for the global webhook and how many failed.

@@ -232,6 +232,7 @@ Toda a configuração vem de variáveis de ambiente (`.env`). A lista completa v
 | `WEBHOOK_TIMEOUT` | Tempo limite do webhook, em segundos | `10` |
 | `WEBHOOK_FAILED_RETENTION_HOURS` | Por quanto tempo os eventos que não foram entregues ficam guardados para reenvio (`0` = descarta) | `72` |
 | `DB_CONNECT_TIMEOUT_SECONDS` | Por quanto tempo o servidor insiste em alcançar o banco ao iniciar | `120` |
+| `DB_MAX_CONNS` | Conexões com o banco que o servidor mantém abertas (abaixo do `max_connections` do PostgreSQL) | `40` |
 | `WEBHOOK_ALLOW_PRIVATE` | Permite webhook para loopback e redes privadas (mesma máquina ou rede Docker). Deixe `false` se outras pessoas puderem configurar webhooks; os metadados da nuvem continuam bloqueados | `false` |
 | `DEFAULT_LANGUAGE` | Idioma do painel: `en` ou `pt-BR` | `en` |
 | `DEVICE_NAME` | Nome que o celular mostra em "Aparelhos conectados" (até 50 caracteres). Vai no momento do pareamento: números já pareados mantêm o nome antigo até serem pareados de novo | `FireZAP` |
@@ -367,6 +368,8 @@ nada. O que ainda falhar fica guardado por `WEBHOOK_FAILED_RETENTION_HOURS` (72 
 liste com `GET /instances/{id}/webhook/failures` e reenvie (`…/retry`) ou descarte (`…/discard`) —
 ou faça isso pelo painel. O reenvio vai para a URL configurada *agora*, então basta corrigir uma
 URL errada. A caixa de saída guarda o evento só até ele ser entregue; não é histórico de mensagens.
+Cada webhook tem a sua própria pista de entrega: um receptor fora do ar é pausado e sondado, e nunca
+atrasa os eventos das outras instâncias.
 
 A entrega é **pelo menos uma vez**: um evento cuja resposta se perdeu pode chegar duas vezes. Todo
 evento tem um `id` único — ignore um `id` que você já processou. `GET /instances/{id}` mostra

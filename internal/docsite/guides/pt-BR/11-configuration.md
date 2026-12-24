@@ -22,6 +22,7 @@ mensagem que diz qual é a variável.
 | `DEVICE_NAME` | `FireZAP` | Nome que o celular mostra em Aparelhos conectados (até 50 caracteres). É enviado na hora de conectar: números já conectados mantêm o nome antigo até serem conectados de novo. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` ou `error`. |
 | `DB_CONNECT_TIMEOUT_SECONDS` | `120` | Por quanto tempo o servidor insiste em alcançar o banco ao iniciar (de 1 a 3600). Depois de um reboot, o banco pode subir depois da API. |
+| `DB_MAX_CONNS` | `40` | Conexões com o banco que o servidor mantém abertas (de 4 a 1000). Deixe abaixo do `max_connections` do PostgreSQL (100 por padrão), descontado o que outros programas usam. |
 | `TZ` | `UTC` | Fuso horário do dia usado pelos limites diários (por exemplo `America/Sao_Paulo`). |
 
 ## Mídia

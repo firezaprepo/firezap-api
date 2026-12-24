@@ -67,6 +67,10 @@ type Config struct {
 	// starts. After a reboot the database container may come up after the API; without the
 	// wait the API would exit and depend on the restart policy to try again.
 	DBConnectTimeout time.Duration
+	// DBMaxConns caps the database connections the server keeps open (DB_MAX_CONNS). The
+	// same number is kept idle: without that, every burst of requests opened and closed
+	// connections, and each new one costs the database far more than the query itself.
+	DBMaxConns int
 
 	// CloudGraphVersion is the Graph API version used by instances in Cloud API mode that do not
 	// set their own.
@@ -194,6 +198,7 @@ func load(getenv func(string) string) (Config, error) {
 	cfg.SendBreakerCooldown = time.Duration(intIn("SEND_PAUSE_MINUTES", "15", 1, 1440)) * time.Minute
 	cfg.WebhookFailedRetention = time.Duration(intIn("WEBHOOK_FAILED_RETENTION_HOURS", "72", 0, 720)) * time.Hour
 	cfg.DBConnectTimeout = time.Duration(intIn("DB_CONNECT_TIMEOUT_SECONDS", "120", 1, 3600)) * time.Second
+	cfg.DBMaxConns = intIn("DB_MAX_CONNS", "40", 4, 1000)
 
 	switch strings.ToLower(get("WEBHOOK_ALLOW_PRIVATE", "false")) {
 	case "true", "1", "yes":

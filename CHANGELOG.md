@@ -7,6 +7,27 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+### Fixed
+- A webhook receiver that hangs or is down no longer delays everyone else's events. Before, the
+  outbox delivered with four workers in batches of 20 and waited for the whole batch: in a load
+  test, 119 events for a receiver that never answered held back every other instance's events for
+  minutes (2 of 819 delivered in 2 minutes). Now each webhook has its own lane (4 deliveries at
+  once, 16 for the global webhook), and a receiver that times out, refuses the connection or
+  answers `5xx`/`429`/`408` is paused for the next retry wait (up to 5 minutes) and probed one
+  event at a time. The same test now delivers the other instance's events as they arrive. Events
+  of a receiver that stays down still fail after about 1 h 40 min, as before.
+- Database connections are kept open between requests. Go's default kept only 2 idle, so under
+  load almost every request opened a new PostgreSQL connection (1,279 in 10 seconds in the load
+  test): an authenticated `GET /instances/{id}` went from about 350 to about 9,800 requests per
+  second on the same hardware.
+- `GET /instances/{id}` and `GET /instances/{id}/webhook` count only that instance's waiting
+  events, instead of scanning the whole outbox.
+- A flood of wrong keys from many addresses no longer floods the log: blocks are logged one by one
+  up to 20 a minute and then as a total, and a full table of addresses is reported once an hour.
+
+### Added
+- `DB_MAX_CONNS` (default 40): database connections the server keeps open.
+
 ## [0.14.0] - 2026-12-24
 
 ### Added

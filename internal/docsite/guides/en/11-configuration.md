@@ -22,6 +22,7 @@ variable.
 | `DEVICE_NAME` | `FireZAP` | Name the phone shows under Linked devices (up to 50 characters). Sent when a number is linked: numbers already linked keep their old name until linked again. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `DB_CONNECT_TIMEOUT_SECONDS` | `120` | How long the server keeps trying to reach the database when it starts (1 to 3600). After a reboot the database may come up after the API. |
+| `DB_MAX_CONNS` | `40` | Database connections the server keeps open (4 to 1000). Keep it below PostgreSQL's `max_connections` (100 by default), minus what other programs use. |
 | `TZ` | `UTC` | Time zone of the day used by the daily limits (for example `America/Sao_Paulo`). |
 
 ## Media

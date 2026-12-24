@@ -344,6 +344,16 @@ func (s *Server) webhookCounts(ctx context.Context) map[string]webhook.Counts {
 	return counts
 }
 
+// instanceCounts is webhookCounts for one instance: a single indexed query instead of a scan of
+// the whole outbox, since it runs on every GET of an instance.
+func (s *Server) instanceCounts(ctx context.Context, id string) webhook.Counts {
+	c, err := s.store.Outbox().CountsFor(ctx, id)
+	if err != nil {
+		s.log.Error("read webhook outbox counts", "error", err)
+	}
+	return c
+}
+
 // rotateKey replaces the instance's API key (admin only). The new key is shown only once. With
 // {"revokeKeys": true} the instance's scoped keys are revoked too: after a leak, whoever held the
 // old key may have created scoped keys of their own. The body is optional.
@@ -386,7 +396,7 @@ func (s *Server) getInstance(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	c := s.webhookCounts(r.Context())[info.ID]
+	c := s.instanceCounts(r.Context(), info.ID)
 	info.Webhook = &c
 	if !callerOf(r).full {
 		// A limited key does not manage the webhook nor the settings: it does not see them
@@ -480,7 +490,7 @@ func (s *Server) getWebhook(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	c := s.webhookCounts(r.Context())[r.PathValue("id")]
+	c := s.instanceCounts(r.Context(), r.PathValue("id"))
 	writeJSON(w, http.StatusOK, map[string]any{"url": url, "secretSet": hasSecret, "pending": c.Pending, "failed": c.Failed})
 }
 

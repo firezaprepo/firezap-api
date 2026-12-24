@@ -58,6 +58,12 @@ func run() error {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer db.Close()
+	// Keep the connections open between requests: Go's default keeps only 2 idle, so under
+	// load almost every request opened a new connection to PostgreSQL.
+	db.SetMaxOpenConns(cfg.DBMaxConns)
+	db.SetMaxIdleConns(cfg.DBMaxConns)
+	db.SetConnMaxIdleTime(5 * time.Minute)
+	db.SetConnMaxLifetime(time.Hour)
 	if err := waitForDatabase(ctx, db, cfg.DBConnectTimeout, log); err != nil {
 		return fmt.Errorf("connect to database: %w", err)
 	}

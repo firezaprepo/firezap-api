@@ -283,11 +283,19 @@ a connection error) is a failure, and the event is tried again after:
 About 1 h 40 min in all, enough for a receiver to come back from a deploy or a short outage. A
 restart of the API in the middle loses nothing: the outbox is in the database.
 
+**A receiver that is down does not hold the others.** Each webhook has its own lane: at most four
+deliveries at once (sixteen for the global webhook). When a receiver times out, refuses the
+connection or answers `5xx`, `429` or `408`, its lane pauses for as long as the next retry wait
+(up to 5 minutes), then tries one event at a time until the receiver answers again; the events of
+the other instances keep flowing meanwhile. Another `4xx` is an answer about that one event and
+does not pause the lane. While a lane is paused its events wait without being tried; those older
+than all the retry waits together (about 1 h 40 min) become failed events, as below.
+
 What this means for your receiver:
 
 - **Deduplicate by `id`.** Delivery is *at least once*: an event whose answer was lost (a crash
   at the wrong moment, a timeout after you processed it) is sent again with the same `id`.
-- **Do not rely on order.** Up to four deliveries run in parallel, and a retried event arrives
+- **Do not rely on order.** Up to four deliveries to your webhook run in parallel, and a retried event arrives
   after newer ones. Use `timestamp` and the message ids to order things.
 - **Answer fast.** Acknowledge with `2xx` and do the slow work afterwards; a receiver that takes
   longer than `WEBHOOK_TIMEOUT` (10 s by default) counts as a failure even if it finishes.

@@ -284,12 +284,21 @@ quando o seu servidor responde `2xx`. Qualquer outra coisa (outro status, demora
 Cerca de 1 h 40 min no total, tempo para o receptor voltar de um deploy ou de uma queda curta. Se a
 API reiniciar no meio, nada se perde: a fila está no banco.
 
+**Um receptor fora do ar não segura os outros.** Cada webhook tem a sua própria pista: no máximo
+quatro entregas ao mesmo tempo (dezesseis para o webhook global). Quando um receptor estoura o
+tempo, recusa a conexão ou responde `5xx`, `429` ou `408`, a pista dele pausa pelo tempo da próxima
+espera de tentativa (até 5 minutos) e depois tenta um evento por vez até o receptor voltar a
+responder; enquanto isso, os eventos das outras instâncias seguem saindo. Outro `4xx` é uma
+resposta sobre aquele evento e não pausa a pista. Com a pista pausada, os eventos dela esperam sem
+ser tentados; os que passam de todas as esperas somadas (cerca de 1 h 40 min) viram eventos falhos,
+como abaixo.
+
 O que isso significa para o seu receptor:
 
 - **Descarte duplicatas pelo `id`.** A entrega é *pelo menos uma vez*: um evento cuja resposta se
   perdeu (uma queda na hora errada, um timeout depois de você já ter processado) é enviado de novo
   com o mesmo `id`.
-- **Não conte com a ordem.** Até quatro entregas correm em paralelo, e um evento reenviado chega
+- **Não conte com a ordem.** Até quatro entregas ao seu webhook correm em paralelo, e um evento reenviado chega
   depois de outros mais novos. Use o `timestamp` e os ids das mensagens para ordenar.
 - **Responda rápido.** Confirme com `2xx` e faça o trabalho demorado depois; um receptor que passa
   de `WEBHOOK_TIMEOUT` (10 s por padrão) conta como falha mesmo que termine.

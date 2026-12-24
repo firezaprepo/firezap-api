@@ -110,6 +110,46 @@ func TestAuthGuardStaysBounded(t *testing.T) {
 	}
 }
 
+// A flood of wrong keys from many addresses logs a few blocks one by one, then a total; a full
+// table is reported once an hour, not on every request.
+func TestAuthGuardKeepsTheLogShortDuringAFlood(t *testing.T) {
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	g := &authGuard{now: func() time.Time { return now }}
+	shown, blocked := 0, 0
+	for i := 0; i < 100; i++ {
+		addr := "198.51.100." + strconv.Itoa(i)
+		for j := 0; j < authFailLimit; j++ {
+			o := g.fail(addr)
+			if o.blocked {
+				blocked++
+			}
+			if o.log {
+				shown++
+			}
+		}
+	}
+	if blocked != 100 || shown != blockLogPerMinute {
+		t.Fatalf("blocked %d, logged %d one by one; want 100 and %d", blocked, shown, blockLogPerMinute)
+	}
+	now = now.Add(time.Minute)
+	for j := 0; j < authFailLimit; j++ {
+		if o := g.fail("198.51.100.200"); o.blocked && (o.hidden != 100-blockLogPerMinute || !o.log) {
+			t.Fatalf("the next minute must log the total of the previous one and this block: %+v", o)
+		}
+	}
+
+	full := &authGuard{now: func() time.Time { return now }}
+	warned := 0
+	for i := 0; i < authMaxTracked+500; i++ {
+		if full.fail("10.1." + strconv.Itoa(i/256) + "." + strconv.Itoa(i%256)).full {
+			warned++
+		}
+	}
+	if warned != 1 {
+		t.Fatalf("a full table was reported %d times; want once", warned)
+	}
+}
+
 func TestClientAddr(t *testing.T) {
 	cases := []struct {
 		name, remote string

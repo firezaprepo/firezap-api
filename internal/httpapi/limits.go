@@ -139,6 +139,23 @@ type authGuard struct {
 	mu  sync.Mutex
 	m   map[string]*authRecord
 	now func() time.Time
+
+	// So that a flood of wrong keys does not flood the log too: blocks are logged one by one
+	// up to blockLogPerMinute a minute, the rest as a total; a full table is reported hourly.
+	logStart            time.Time
+	logShown, logHidden int
+	fullWarned          time.Time
+}
+
+// blockLogPerMinute is how many blocked addresses are logged one by one in a minute.
+const blockLogPerMinute = 20
+
+// failOutcome is what a wrong key changed, and what of it to log.
+type failOutcome struct {
+	blocked bool // this wrong key blocked the address
+	log     bool // log this block on its own line
+	hidden  int  // blocks of the previous minute not logged one by one: log them as a total
+	full    bool // the table is full and the address is not tracked (reported once an hour)
 }
 
 type authRecord struct {
@@ -175,27 +192,47 @@ func (g *authGuard) blocked(addr string) (time.Duration, bool) {
 }
 
 // failed records a wrong key. It reports whether this one blocked the address.
-func (g *authGuard) failed(addr string) bool {
+func (g *authGuard) failed(addr string) bool { return g.fail(addr).blocked }
+
+// fail records a wrong key and says what changed.
+func (g *authGuard) fail(addr string) (o failOutcome) {
 	if addr == "" {
-		return false
+		return o
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.clock()
 	rec := g.record(addr, now)
-	if rec == nil || now.Sub(rec.lastOK) < authTrustedFor {
-		return false
+	if rec == nil {
+		if now.Sub(g.fullWarned) >= time.Hour {
+			g.fullWarned, o.full = now, true
+		}
+		return o
+	}
+	if now.Sub(rec.lastOK) < authTrustedFor {
+		return o
 	}
 	if now.Sub(rec.windowStart) > authFailWindow {
 		rec.fails, rec.windowStart = 0, now
 	}
 	rec.fails++
-	if rec.fails >= authFailLimit {
-		rec.fails, rec.windowStart = 0, now
-		rec.blockedUntil = now.Add(authBlockFor)
-		return true
+	if rec.fails < authFailLimit {
+		return o
 	}
-	return false
+	rec.fails, rec.windowStart = 0, now
+	rec.blockedUntil = now.Add(authBlockFor)
+	o.blocked = true
+	if now.Sub(g.logStart) >= time.Minute {
+		o.hidden = g.logHidden
+		g.logStart, g.logShown, g.logHidden = now, 0, 0
+	}
+	if g.logShown < blockLogPerMinute {
+		g.logShown++
+		o.log = true
+	} else {
+		g.logHidden++
+	}
+	return o
 }
 
 // ok records a right key.
@@ -278,7 +315,15 @@ func (s *Server) refuseBlocked(w http.ResponseWriter, r *http.Request) bool {
 // authFailed records a wrong key and logs when it blocks the address.
 func (s *Server) authFailed(r *http.Request) {
 	addr := clientAddr(r)
-	if s.guard.failed(addr) {
+	o := s.guard.fail(addr)
+	if o.hidden > 0 {
+		s.log.Warn("more addresses blocked after wrong API keys in the previous minute", "count", o.hidden)
+	}
+	if o.log {
 		s.log.Warn("address blocked after wrong API keys", "address", addr, "minutes", int(authBlockFor.Minutes()))
+	}
+	if o.full {
+		s.log.Warn("too many addresses sending wrong API keys: new ones are not blocked until old records expire",
+			"tracked", authMaxTracked)
 	}
 }
