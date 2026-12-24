@@ -12,6 +12,22 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.13.2 — 23/12/2026
+
+### Segurança
+
+- Dois pedidos criando chave limitada ao mesmo tempo podiam passar do limite de 20 chaves por
+  instância. A contagem e a gravação agora acontecem numa só transação, travada por instância.
+- O `go.mod` exige o Go 1.27.5, que corrige cinco vulnerabilidades em `net/http` e
+  `encoding/json`. As imagens publicadas já saíam com ele; isto cobre quem compila do código-fonte.
+  `golang.org/x/net` v0.65.0 e `golang.org/x/crypto` v0.62.0.
+
+### Mudou
+
+- O CI roda `govulncheck` e uma varredura de segredos em todo o histórico do git a cada push e
+  toda segunda-feira; nenhuma imagem ou release sai sem que os dois passem. As GitHub Actions
+  ficam fixadas pelo commit.
+
 ## 0.13.1 — 23/12/2026
 
 ### Segurança

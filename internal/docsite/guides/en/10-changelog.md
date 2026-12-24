@@ -11,6 +11,21 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.13.2 — 2026-12-23
+
+### Security
+
+- Two requests creating a scoped key at the same moment could go past the limit of 20 keys per
+  instance. The count and the insert now run in one transaction, locked per instance.
+- `go.mod` requires Go 1.27.5, which fixes five vulnerabilities in `net/http` and
+  `encoding/json`. The published images were already built with it; this covers builds from
+  source. `golang.org/x/net` v0.65.0 and `golang.org/x/crypto` v0.62.0.
+
+### Changed
+
+- CI runs `govulncheck` and a secret scan of the whole git history on every push and every
+  Monday; no image or release is published unless both pass. GitHub Actions are pinned by commit.
+
 ## 0.13.1 — 2026-12-23
 
 ### Security
