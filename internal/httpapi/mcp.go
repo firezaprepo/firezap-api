@@ -440,7 +440,7 @@ func (s *Server) callTool(r *http.Request, caller mcpCaller, name string, args m
 }
 
 func toolError(msg string) map[string]any {
-	b, _ := json.Marshal(map[string]string{"error": msg})
+	b, _ := json.Marshal(map[string]string{"error": msg, "code": codeInvalidRequest})
 	return map[string]any{"content": []map[string]any{{"type": "text", "text": string(b)}}, "isError": true}
 }
 

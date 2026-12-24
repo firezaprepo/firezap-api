@@ -209,18 +209,18 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request, c caller) (*h
 		if c.access == "send" {
 			msg = "this key can only read and send messages"
 		}
-		writeError(w, http.StatusForbidden, msg)
+		writeCode(w, http.StatusForbidden, codeKeyScope, msg)
 		return r, false
 	}
 	if len(c.chats) == 0 {
 		return r, true
 	}
 	if chatBlind[r.Pattern] {
-		writeError(w, http.StatusForbidden, "this key is limited to some chats and cannot list every chat")
+		writeCode(w, http.StatusForbidden, codeKeyScope, "this key is limited to some chats and cannot list every chat")
 		return r, false
 	}
 	if jid := r.PathValue("jid"); jid != "" && !c.allows(jid) {
-		writeError(w, http.StatusForbidden, "this key cannot reach this chat")
+		writeCode(w, http.StatusForbidden, codeKeyScope, "this key cannot reach this chat")
 		return r, false
 	}
 	checking := r.Pattern == "POST /instances/{id}/contacts/check"
@@ -243,7 +243,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request, c caller) (*h
 	if checking {
 		for _, n := range target.Numbers {
 			if !c.allows(n) {
-				writeError(w, http.StatusForbidden, "this key cannot reach this chat: "+n)
+				writeCode(w, http.StatusForbidden, codeKeyScope, "this key cannot reach this chat: "+n)
 				return r, false
 			}
 		}
@@ -253,11 +253,11 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request, c caller) (*h
 			chat = target.Chat
 		}
 		if chat == "" {
-			writeError(w, http.StatusForbidden, "this key is limited to some chats: say which chat (\"to\" or \"chat\")")
+			writeCode(w, http.StatusForbidden, codeKeyScope, "this key is limited to some chats: say which chat (\"to\" or \"chat\")")
 			return r, false
 		}
 		if !c.allows(chat) {
-			writeError(w, http.StatusForbidden, "this key cannot reach this chat")
+			writeCode(w, http.StatusForbidden, codeKeyScope, "this key cannot reach this chat")
 			return r, false
 		}
 	}
@@ -362,7 +362,7 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: time.Now().UTC(), ExpiresAt: body.ExpiresAt}
 	err = s.store.CreateKey(r.Context(), rec, auth.HashKey(key), maxKeysPerInstance)
 	if errors.Is(err, store.ErrTooManyKeys) {
-		writeError(w, http.StatusConflict, "this instance already has 20 keys: revoke one first")
+		writeCode(w, http.StatusConflict, codeTooManyKeys, "this instance already has 20 keys: revoke one first")
 		return
 	}
 	if err != nil {
@@ -379,7 +379,7 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteKey(w http.ResponseWriter, r *http.Request) {
 	err := s.store.DeleteKey(r.Context(), r.PathValue("id"), r.PathValue("keyId"))
 	if errors.Is(err, store.ErrKeyNotFound) {
-		writeError(w, http.StatusNotFound, "key not found")
+		writeCode(w, http.StatusNotFound, codeKeyNotFound, "key not found")
 		return
 	}
 	if err != nil {

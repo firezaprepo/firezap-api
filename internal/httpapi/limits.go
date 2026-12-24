@@ -308,7 +308,7 @@ func (s *Server) refuseBlocked(w http.ResponseWriter, r *http.Request) bool {
 	}
 	minutes := int(wait.Minutes()) + 1
 	w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-	writeError(w, http.StatusTooManyRequests, fmt.Sprintf("too many wrong API keys from this address: try again in %d minutes", minutes))
+	writeCode(w, http.StatusTooManyRequests, codeTooManyWrongKeys, fmt.Sprintf("too many wrong API keys from this address: try again in %d minutes", minutes))
 	return true
 }
 

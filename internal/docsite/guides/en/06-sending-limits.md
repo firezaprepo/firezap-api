@@ -38,7 +38,7 @@ send). When the queue is full, or the pace would hold the message too long, the 
 `429 Too Many Requests` with a `Retry-After` header and `retryAfter` (seconds) in the body:
 
 ```json
-{ "error": "the sending limit of this instance was reached", "retryAfter": 12 }
+{ "error": "the sending limit of this instance was reached", "code": "rate_limited", "retryAfter": 12 }
 ```
 
 **Nothing was sent**, so it is safe to send again after that time. A single request larger than

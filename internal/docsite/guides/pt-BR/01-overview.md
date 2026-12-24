@@ -51,7 +51,7 @@ Nos exemplos, `api.example.com` representa o seu servidor.
   digitação não passar batido.
 - As respostas são JSON, menos o download de arquivo (`POST /instances/{id}/media/download`) e o
   stream de eventos (`text/event-stream`).
-- Erros sempre respondem `{"error": "mensagem"}` com um status HTTP que diz o tipo do problema:
+- Erros sempre respondem `{"error": "mensagem", "code": "nome"}` com um status HTTP que diz o tipo do problema:
   veja [Erros](08-errors.md).
 - Datas e horas em RFC 3339, UTC (`2026-12-22T14:03:10Z`).
 - Toda requisição leva `Authorization: Bearer <chave>`: veja [Autenticação](03-authentication.md).

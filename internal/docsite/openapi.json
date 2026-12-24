@@ -8343,17 +8343,70 @@
       }
     },
     "schemas": {
+      "ErrorCode": {
+        "type": "string",
+        "description": "Stable name of the error. Branch on it, never on the message, which may be reworded in any version. New codes may be added (treat an unknown one by its HTTP status); a code is never renamed or given another meaning.\n\n- `invalid_request` — 400: the request cannot work (bad JSON, unknown field, invalid value).\n- `unauthorized` — 401: missing or wrong key, or the key of another instance.\n- `forbidden` — 403 with no more specific code (for example an MCP request from another origin).\n- `key_scope` — 403: a limited key on a route or chat it may not reach.\n- `not_found` — 404: no such route, or WhatsApp did not find it.\n- `instance_not_found` — 404: the instance does not exist.\n- `key_not_found` — 404: the limited key does not exist.\n- `label_not_found` — 404: the label does not exist.\n- `group_not_found` — 404: the group does not exist, or this number is not in it.\n- `not_opted_out` — 404: the contact is not on the opt-out list.\n- `no_photo` — 404: no profile photo is set.\n- `photo_hidden` — 403: the profile photo is hidden from this number.\n- `method_not_allowed` — 405: the route does not answer this method (see `Allow`).\n- `conflict` — 409 with no more specific code.\n- `instance_exists` — 409: an instance with this id already exists.\n- `not_connected` — 409: the instance is not connected.\n- `already_linked` — 409: the instance is already linked to a number.\n- `cloud_unsupported` — 409: not available for an instance in Cloud API mode.\n- `cloud_only` — 409: only for an instance in Cloud API mode.\n- `cloud_locked` — 409: the Cloud API secrets cannot be decrypted with this server's `FZ_DATA_KEY`: set them again.\n- `opted_out` — 409: the contact is on the opt-out list; nothing was sent.\n- `send_log_off` — 409: the send log is off (`SEND_LOG_DAYS=0`).\n- `labels_syncing` — 409: the labels are still being read from WhatsApp; retry after `retryAfter`.\n- `too_many_keys` — 409: the instance already has 20 limited keys.\n- `gone` — 410 with no more specific code.\n- `media_gone` — 410: the media is no longer on WhatsApp's servers.\n- `invite_revoked` — 410: the invite link was revoked.\n- `too_large` — 413: the body or the file is larger than allowed.\n- `unprocessable` — 422 with no more specific code.\n- `not_on_whatsapp` — 422: the phone number has no WhatsApp account.\n- `outside_window` — 422: outside the 24-hour customer service window: only a template can be delivered.\n- `rate_limited` — 429: held back by the instance's sending limits; nothing was sent.\n- `whatsapp_rate_limited` — 429: WhatsApp or Meta is rate limiting this number.\n- `too_many_streams` — 429: too many open event streams.\n- `too_many_wrong_keys` — 429: this address sent too many wrong keys.\n- `whatsapp_refused` — 400, 403 or 409: WhatsApp refused the action (for example: admin required, or a conflict with the current state).\n- `meta_token_invalid` — 502: Meta refused the access token or its permissions.\n- `meta_error` — 400, 409, 422 or 502: Meta refused the request (for example a template that does not exist, or a number Meta cannot deliver to); see `metaCode`.\n- `send_failed` — 502: WhatsApp did not accept the message.\n- `internal` — 500: unexpected error; details in the server log.\n- `busy` — 503: the server is busy with large files; retry later.\n- `timeout` — 504: the operation timed out.",
+        "enum": [
+          "invalid_request",
+          "unauthorized",
+          "forbidden",
+          "key_scope",
+          "not_found",
+          "instance_not_found",
+          "key_not_found",
+          "label_not_found",
+          "group_not_found",
+          "not_opted_out",
+          "no_photo",
+          "photo_hidden",
+          "method_not_allowed",
+          "conflict",
+          "instance_exists",
+          "not_connected",
+          "already_linked",
+          "cloud_unsupported",
+          "cloud_only",
+          "cloud_locked",
+          "opted_out",
+          "send_log_off",
+          "labels_syncing",
+          "too_many_keys",
+          "gone",
+          "media_gone",
+          "invite_revoked",
+          "too_large",
+          "unprocessable",
+          "not_on_whatsapp",
+          "outside_window",
+          "rate_limited",
+          "whatsapp_rate_limited",
+          "too_many_streams",
+          "too_many_wrong_keys",
+          "whatsapp_refused",
+          "meta_token_invalid",
+          "meta_error",
+          "send_failed",
+          "internal",
+          "busy",
+          "timeout"
+        ],
+        "example": "not_connected"
+      },
       "Error": {
         "type": "object",
         "required": [
-          "error"
+          "error",
+          "code"
         ],
-        "description": "Every error answers with this body and an HTTP status code. The message is in English and meant for logs and developers.",
+        "description": "Every error answers with this body and an HTTP status code. `code` is the stable name of the error; the message is in English and meant for logs and developers.",
         "properties": {
           "error": {
             "type": "string",
             "description": "What went wrong.",
             "example": "instance not found"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
           }
         }
       },
@@ -8361,6 +8414,7 @@
         "type": "object",
         "required": [
           "error",
+          "code",
           "retryAfter"
         ],
         "description": "Answer of a request refused by the instance's sending limits. Nothing reached WhatsApp: it is safe to send again after `retryAfter` seconds (also in the `Retry-After` header).",
@@ -8369,6 +8423,9 @@
             "type": "string",
             "description": "Which limit was reached.",
             "example": "the sending limit of this instance was reached"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
           },
           "retryAfter": {
             "type": "integer",
@@ -10886,12 +10943,16 @@
         "type": "object",
         "required": [
           "error",
+          "code",
           "metaCode"
         ],
         "description": "An error answered by Meta's Graph API.",
         "properties": {
           "error": {
             "type": "string"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
           },
           "metaCode": {
             "type": "integer",
@@ -12035,7 +12096,7 @@
     },
     "responses": {
       "BadRequest": {
-        "description": "Invalid request: bad JSON, unknown field, or a value that cannot work. The message says which.",
+        "description": "Invalid request: bad JSON, unknown field, or a value that cannot work. The message says which. Code: `invalid_request`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12048,7 +12109,7 @@
         }
       },
       "Unauthorized": {
-        "description": "Missing or wrong key. An instance key for another instance gets the same answer as an unknown key. After 10 wrong keys within 10 minutes, the address is answered `429` for 15 minutes instead (unless it used a right key in the last 24 hours).",
+        "description": "Missing or wrong key. An instance key for another instance gets the same answer as an unknown key. After 10 wrong keys within 10 minutes, the address is answered `429` for 15 minutes instead (unless it used a right key in the last 24 hours). Code: `unauthorized`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12061,7 +12122,7 @@
         }
       },
       "AdminUnauthorized": {
-        "description": "Missing or wrong admin key. After 10 wrong keys within 10 minutes, the address is answered `429` for 15 minutes instead (unless it used a right key in the last 24 hours).",
+        "description": "Missing or wrong admin key. After 10 wrong keys within 10 minutes, the address is answered `429` for 15 minutes instead (unless it used a right key in the last 24 hours). Code: `unauthorized`; `too_many_wrong_keys` on the 429.",
         "content": {
           "application/json": {
             "schema": {
@@ -12074,7 +12135,7 @@
         }
       },
       "NotFound": {
-        "description": "The instance does not exist.",
+        "description": "The instance does not exist. Code: `instance_not_found`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12087,7 +12148,7 @@
         }
       },
       "NotConnected": {
-        "description": "The instance is not connected (link it first, or wait for it to reconnect).",
+        "description": "The instance is not connected (link it first, or wait for it to reconnect). Code: `not_connected`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12100,7 +12161,7 @@
         }
       },
       "RateLimited": {
-        "description": "Refused by the sending limits (queue full, pace, daily limit or pause after failures), or WhatsApp itself rate limited a group action (then `retryAfter` is 60). Nothing was done.",
+        "description": "Refused by the sending limits (queue full, pace, daily limit or pause after failures), or WhatsApp itself rate limited a group action (then `retryAfter` is 60). Nothing was done. Code: `rate_limited`, or `whatsapp_rate_limited`.",
         "headers": {
           "Retry-After": {
             "description": "Seconds to wait.",
@@ -12122,7 +12183,7 @@
         }
       },
       "NotOnWhatsApp": {
-        "description": "The phone number has no WhatsApp account (checked with and without the Brazilian ninth digit).",
+        "description": "The phone number has no WhatsApp account (checked with and without the Brazilian ninth digit). Code: `not_on_whatsapp`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12135,7 +12196,7 @@
         }
       },
       "SendFailed": {
-        "description": "WhatsApp did not accept the message.",
+        "description": "WhatsApp did not accept the message. Code: `send_failed`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12148,7 +12209,7 @@
         }
       },
       "Timeout": {
-        "description": "The operation timed out.",
+        "description": "The operation timed out. Code: `timeout`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12161,7 +12222,7 @@
         }
       },
       "TooLarge": {
-        "description": "The file or the request body is larger than allowed (`MEDIA_MAX_MB`, or 1 MB for JSON bodies).",
+        "description": "The file or the request body is larger than allowed (`MEDIA_MAX_MB`, or 1 MB for JSON bodies). Code: `too_large`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12174,7 +12235,7 @@
         }
       },
       "Internal": {
-        "description": "Unexpected server error (details go to the server log).",
+        "description": "Unexpected server error (details go to the server log). Code: `internal`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12187,7 +12248,7 @@
         }
       },
       "GroupForbidden": {
-        "description": "WhatsApp refused: this number is not allowed to do this (usually: not a group admin).",
+        "description": "WhatsApp refused: this number is not allowed to do this (usually: not a group admin). Code: `whatsapp_refused`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12200,7 +12261,7 @@
         }
       },
       "GroupNotFound": {
-        "description": "Group not found, this number is not in it, or the instance does not exist.",
+        "description": "Group not found, this number is not in it, or the instance does not exist. Code: `group_not_found`, or `instance_not_found`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12213,7 +12274,7 @@
         }
       },
       "ScopeForbidden": {
-        "description": "A limited key was used where it may not: the route needs more access than the key has, or the chat is not among the key's chats. Nothing was done.",
+        "description": "A limited key was used where it may not: the route needs more access than the key has, or the chat is not among the key's chats. Nothing was done. Code: `key_scope`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12226,7 +12287,7 @@
         }
       },
       "LabelsSyncing": {
-        "description": "The labels of this number are still being read from WhatsApp (the first sync after connecting). Nothing was changed: try again after `retryAfter` seconds.",
+        "description": "The labels of this number are still being read from WhatsApp (the first sync after connecting). Nothing was changed: try again after `retryAfter` seconds. Code: `labels_syncing`.",
         "headers": {
           "Retry-After": {
             "schema": {
@@ -12247,7 +12308,7 @@
         }
       },
       "LabelNotFound": {
-        "description": "The instance or the label does not exist.",
+        "description": "The instance or the label does not exist. Code: `label_not_found`, or `instance_not_found`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12260,7 +12321,7 @@
         }
       },
       "CloudUnsupported": {
-        "description": "Not available for this instance: a Cloud API action on a Web mode instance, or the reverse.",
+        "description": "Not available for this instance: a Cloud API action on a Web mode instance, or the reverse. Code: `cloud_unsupported`, or `cloud_only`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12273,7 +12334,7 @@
         }
       },
       "CloudAPIError": {
-        "description": "Meta refused the request. `metaCode` says why.",
+        "description": "Meta refused the request. `metaCode` says why. Code: `meta_token_invalid`, `outside_window`, `whatsapp_rate_limited` or `meta_error`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12287,7 +12348,7 @@
         }
       },
       "OptedOut": {
-        "description": "The contact is on the opt-out list: nothing was sent.",
+        "description": "The contact is on the opt-out list: nothing was sent. Code: `opted_out`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12300,7 +12361,7 @@
         }
       },
       "NotConnectedOrOptedOut": {
-        "description": "The instance is not connected (link it first, or wait for it to reconnect). Or the contact is on the opt-out list: nothing was sent.",
+        "description": "The instance is not connected (link it first, or wait for it to reconnect). Or the contact is on the opt-out list: nothing was sent. Code: `not_connected`, or `opted_out`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12322,7 +12383,7 @@
         }
       },
       "CloudUnsupportedOrOptedOut": {
-        "description": "Not available for this instance: a Cloud API action on a Web mode instance, or the reverse. Or the contact is on the opt-out list: nothing was sent.",
+        "description": "Not available for this instance: a Cloud API action on a Web mode instance, or the reverse. Or the contact is on the opt-out list: nothing was sent. Code: `cloud_unsupported`, `cloud_only` or `opted_out`.",
         "content": {
           "application/json": {
             "schema": {
@@ -12344,7 +12405,7 @@
         }
       },
       "Busy": {
-        "description": "The server is busy with large files (the memory set by `MEDIA_MEMORY_MB` is in use) and this request waited a minute without room. Nothing was done: try again.",
+        "description": "The server is busy with large files (the memory set by `MEDIA_MEMORY_MB` is in use) and this request waited a minute without room. Nothing was done: try again. Code: `busy`.",
         "headers": {
           "Retry-After": {
             "description": "Seconds to wait.",
@@ -12365,7 +12426,7 @@
         }
       },
       "TooManyStreams": {
-        "description": "This key already has 10 open event streams, or the server has 200. Close one first.",
+        "description": "This key already has 10 open event streams, or the server has 200. Close one first. Code: `too_many_streams`.",
         "content": {
           "application/json": {
             "schema": {

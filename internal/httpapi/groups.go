@@ -151,6 +151,23 @@ func (s *Server) leaveGroup(w http.ResponseWriter, r *http.Request) {
 }
 
 // whatsappStatus maps WhatsApp's answers to group requests to an HTTP status and message.
+// whatsappCode is the error code of an answer of whatsappStatus.
+func whatsappCode(err error, status int) string {
+	switch {
+	case errors.Is(err, whatsmeow.ErrGroupNotFound), errors.Is(err, whatsmeow.ErrNotInGroup):
+		return codeGroupNotFound
+	case errors.Is(err, whatsmeow.ErrInviteLinkRevoked):
+		return codeInviteRevoked
+	case errors.Is(err, whatsmeow.ErrInviteLinkInvalid):
+		return codeInvalidRequest
+	case status == http.StatusTooManyRequests:
+		return codeWhatsAppLimited
+	case status == http.StatusNotFound:
+		return codeNotFound
+	}
+	return codeWhatsAppRefused
+}
+
 func whatsappStatus(err error) (int, string, bool) {
 	switch {
 	case errors.Is(err, whatsmeow.ErrGroupNotFound), errors.Is(err, whatsmeow.ErrNotInGroup):

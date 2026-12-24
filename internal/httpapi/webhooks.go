@@ -71,8 +71,8 @@ func (s *Server) actOnFailures(w http.ResponseWriter, r *http.Request, id string
 	if len(bytes.TrimSpace(raw)) > 0 {
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
-		if dec.Decode(&body) != nil {
-			writeError(w, http.StatusBadRequest, "invalid JSON body")
+		if err := dec.Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid JSON body: "+jsonProblem(err))
 			return
 		}
 	}

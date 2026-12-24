@@ -135,16 +135,18 @@ func (s *Server) cloudFail(w http.ResponseWriter, err error) bool {
 		return false
 	}
 	status := http.StatusBadGateway
+	code := codeMetaError
 	msg := "WhatsApp Cloud API: " + ce.Message
 	switch c := ce.Code; {
 	case ce.TokenInvalid() || c == 0 || c == 3 || c == 10 || (c >= 200 && c <= 299):
+		code = codeMetaTokenInvalid
 		msg = "Meta refused the access token or its permissions: " + ce.Message
 	case c == 4 || c == 80007 || c == 130429 || c == 131048 || c == 131056:
 		w.Header().Set("Retry-After", strconv.Itoa(whatsappRetryAfter))
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": msg, "metaCode": c, "retryAfter": whatsappRetryAfter})
+		writeCodeWith(w, http.StatusTooManyRequests, codeWhatsAppLimited, msg, map[string]any{"metaCode": c, "retryAfter": whatsappRetryAfter})
 		return true
 	case c == 131047:
-		status, msg = http.StatusUnprocessableEntity, "outside the 24-hour customer service window: only a template can be delivered — "+ce.Message
+		status, code, msg = http.StatusUnprocessableEntity, codeOutsideWindow, "outside the 24-hour customer service window: only a template can be delivered — "+ce.Message
 	case c == 131026 || c == 131021 || c == 131030 || c == 131042 || c == 131051 || c == 131052 || c == 131053:
 		status = http.StatusUnprocessableEntity
 	case c == 133010:
@@ -160,7 +162,7 @@ func (s *Server) cloudFail(w http.ResponseWriter, err error) bool {
 	if strings.TrimSpace(ce.Message) == "" {
 		msg = ce.Error()
 	}
-	writeJSON(w, status, map[string]any{"error": msg, "metaCode": ce.Code})
+	writeCodeWith(w, status, code, msg, map[string]any{"metaCode": ce.Code})
 	return true
 }
 

@@ -50,7 +50,7 @@ In the examples, `api.example.com` stands for your server.
   unnoticed.
 - Answers are JSON, except the file download (`POST /instances/{id}/media/download`) and the
   event stream (`text/event-stream`).
-- Errors always answer `{"error": "message"}` with a meaningful HTTP status: see [Errors](08-errors.md).
+- Errors always answer `{"error": "message", "code": "name"}` with a meaningful HTTP status: see [Errors](08-errors.md).
 - Times are RFC 3339 in UTC (`2026-12-22T14:03:10Z`).
 - Every request carries `Authorization: Bearer <key>`: see [Authentication](03-authentication.md).
 

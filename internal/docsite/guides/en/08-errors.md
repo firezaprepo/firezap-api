@@ -3,17 +3,60 @@
 Every error answers with a JSON body and an HTTP status that says what kind of problem it is:
 
 ```json
-{ "error": "instance is not connected" }
+{ "error": "instance is not connected", "code": "not_connected" }
 ```
 
-The message is in English, meant for developers and logs. Decide what to do by the **status**; show
-or log the message.
+Decide what to do by the **`code`** (the stable name of the error, listed below) or the **status**.
+The message is in English, meant for developers and logs: show or log it, but do not compare it,
+since it may be reworded in any version. Unknown routes and methods answer the same way.
 
-The one exception is a `429` (sending limits, or WhatsApp rate limiting a group action), which also carries `retryAfter`:
+A `429` (and `labels_syncing`) also carries `retryAfter`; Meta's errors also carry `metaCode`:
 
 ```json
-{ "error": "the sending limit of this instance was reached", "retryAfter": 12 }
+{ "error": "the sending limit of this instance was reached", "code": "rate_limited", "retryAfter": 12 }
 ```
+
+## Error codes
+
+`code` names the error. The list is part of the API contract: new codes may be added, but a code
+is never renamed or given another meaning. If you meet a code you do not know, act on the HTTP
+status.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `invalid_request` | 400 | The request cannot work; the message says which field. |
+| `unauthorized` | 401 | Missing or wrong key, or the key of another instance. |
+| `key_scope` | 403 | A [limited key](03-authentication.md) on a route or chat it may not reach. |
+| `photo_hidden` | 403 | The profile photo is hidden from this number. |
+| `whatsapp_refused` | 400, 403, 409 | WhatsApp refused the action (usually: admin required). |
+| `instance_not_found` | 404 | The instance does not exist. |
+| `group_not_found` | 404 | The group does not exist, or this number is not in it. |
+| `label_not_found` · `key_not_found` · `not_opted_out` · `no_photo` | 404 | The label, the limited key, the opt-out or the photo does not exist. |
+| `not_found` | 404 | No such route, or WhatsApp did not find it. |
+| `method_not_allowed` | 405 | The route does not answer this method (see the `Allow` header). |
+| `not_connected` | 409 | The instance is not connected. |
+| `already_linked` | 409 | The instance is already linked (on `pair`). |
+| `instance_exists` | 409 | An instance with this id already exists. |
+| `opted_out` | 409 | The contact is on the [opt-out list](14-opt-out-and-send-log.md): nothing was sent. |
+| `cloud_unsupported` · `cloud_only` | 409 | Not available in [Cloud API](13-cloud-api.md) mode · only in Cloud API mode. |
+| `cloud_locked` | 409 | The Cloud API secrets cannot be decrypted with this server's `FZ_DATA_KEY`: send them again. |
+| `send_log_off` | 409 | The send log is off (`SEND_LOG_DAYS=0`). |
+| `labels_syncing` | 409 | The labels are still being read from WhatsApp: retry after `retryAfter`. |
+| `too_many_keys` | 409 | The instance already has 20 limited keys. |
+| `media_gone` · `invite_revoked` | 410 | The media or the invite link is gone. |
+| `too_large` | 413 | The body or the file is too large. |
+| `not_on_whatsapp` | 422 | The phone number has no WhatsApp account. |
+| `outside_window` | 422 | Outside the 24-hour window (Cloud API): only a template can be delivered. |
+| `rate_limited` | 429 | Held back by the [sending limits](06-sending-limits.md): nothing was sent. |
+| `whatsapp_rate_limited` | 429 | WhatsApp or Meta is rate limiting this number. |
+| `too_many_streams` · `too_many_wrong_keys` | 429 | Too many event streams · too many wrong keys from this address. |
+| `meta_token_invalid` | 502 | Meta refused the access token or its permissions. |
+| `meta_error` | 400, 409, 422, 502 | Meta refused the request: see `metaCode`. |
+| `send_failed` | 502 | WhatsApp did not accept the message. |
+| `internal` · `busy` · `timeout` | 500 · 503 · 504 | Unexpected error · busy with large files · timed out. |
+
+`forbidden`, `conflict`, `gone` and `unprocessable` are the codes of a status that has no more
+specific one.
 
 ## Status codes
 
@@ -23,7 +66,7 @@ The one exception is a `429` (sending limits, or WhatsApp rate limiting a group 
 | `401 Unauthorized` | Missing key, wrong key, or the key of another instance. | Check the `Authorization` header and which key the route accepts. |
 | `403 Forbidden` | WhatsApp refused: this number is not allowed to do it (usually: not a group admin); a profile photo hidden by privacy settings; a [limited key](03-authentication.md) on a route or chat it may not reach; or an MCP request from another origin. | Do not retry; check permissions or use a key with more access. |
 | `404 Not Found` | The instance does not exist; a group not found (or the number is not in it); no profile photo. | Check the id. |
-| `405 Method Not Allowed` | `GET /mcp`. | Use `POST /mcp`. |
+| `405 Method Not Allowed` | The route does not answer this method, for example `GET /mcp`. | Use the method in the `Allow` header (`POST /mcp`). |
 | `409 Conflict` | The instance is not connected; the instance is already linked (on `pair`); an instance with this id already exists; WhatsApp reported a conflict with the current state; the contact is on the opt-out list (nothing was sent); the send log is off (`SEND_LOG_DAYS=0`). | Connect or link the instance first, or pick another id. |
 | `410 Gone` | The media is no longer on WhatsApp's servers; the invite link was revoked. | Not recoverable: the file or link is gone. |
 | `413 Payload Too Large` | The request body is larger than 1 MB, or the file is larger than `MEDIA_MAX_MB`. | Send a smaller file. |

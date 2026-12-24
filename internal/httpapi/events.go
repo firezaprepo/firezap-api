@@ -145,7 +145,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, instanceID strin
 	}
 	slot, ok := s.streams.take(auth.HashKey(auth.BearerToken(r.Header.Get("Authorization"))))
 	if !ok {
-		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("too many open event streams (at most %d per key and %d in all): close one first", maxStreamsPerKey, maxStreams))
+		writeCode(w, http.StatusTooManyRequests, codeTooManyStreams, fmt.Sprintf("too many open event streams (at most %d per key and %d in all): close one first", maxStreamsPerKey, maxStreams))
 		return
 	}
 	defer slot()

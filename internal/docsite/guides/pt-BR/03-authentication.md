@@ -126,12 +126,12 @@ A chave de admin se troca mudando `FZ_ADMIN_KEY` e reiniciando o servidor.
 
 | Status | Resposta | Quando |
 |---|---|---|
-| `401` | `{"error": "invalid or missing admin key"}` | Rota de admin sem a chave de admin. |
-| `401` | `{"error": "missing API key"}` | Sem o cabeçalho `Authorization: Bearer`. |
-| `401` | `{"error": "invalid API key for this instance"}` | Chave desconhecida, ou chave de **outra** instância. |
-| `403` | `{"error": "this key can only read"}` (ou `… read and send messages`) | Chave limitada numa rota que exige mais acesso. |
-| `403` | `{"error": "this key cannot reach this chat"}` | Chave limitada num chat que não está nos `chats` dela. |
-| `429` | `{"error": "too many wrong API keys from this address: try again in 15 minutes"}` | O endereço mandou 10 chaves erradas em 10 minutos (abaixo). |
+| `401` | `{"error": "invalid or missing admin key", "code": "unauthorized"}` | Rota de admin sem a chave de admin. |
+| `401` | `{"error": "missing API key", "code": "unauthorized"}` | Sem o cabeçalho `Authorization: Bearer`. |
+| `401` | `{"error": "invalid API key for this instance", "code": "unauthorized"}` | Chave desconhecida, ou chave de **outra** instância. |
+| `403` | `{"error": "this key can only read", "code": "key_scope"}` (ou `… read and send messages`) | Chave limitada numa rota que exige mais acesso. |
+| `403` | `{"error": "this key cannot reach this chat", "code": "key_scope"}` | Chave limitada num chat que não está nos `chats` dela. |
+| `429` | `{"error": "too many wrong API keys from this address: try again in 15 minutes", "code": "too_many_wrong_keys"}` | O endereço mandou 10 chaves erradas em 10 minutos (abaixo). |
 
 **Chaves erradas.** Um endereço que manda 10 chaves erradas em 10 minutos recebe `429`, com
 `Retry-After`, durante 15 minutos, sem a chave ser conferida. Um endereço que usou uma chave certa

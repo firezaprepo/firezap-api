@@ -7,6 +7,20 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+### Added
+
+- Every error body carries `code`, a stable name of the error (`not_connected`, `opted_out`,
+  `rate_limited`, `cloud_locked`…), next to the message. Integrations can branch on it instead of
+  comparing English messages. The list is the `ErrorCode` schema of the OpenAPI reference and the
+  Errors guide; new codes may be added, none is renamed.
+
+### Changed
+
+- An unknown route or a known route with another method answers the JSON error body (`not_found`,
+  `method_not_allowed`, with `Allow`) instead of the router's plain text.
+- A `400` for a body that is not valid says what is wrong (`unknown field "texto"`, `"to" must be
+  a string`, `the body is empty`) instead of only `invalid JSON body`.
+
 ## [0.16.0] - 2026-12-24
 
 ### Security

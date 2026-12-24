@@ -124,12 +124,12 @@ The admin key is changed by setting a new `FZ_ADMIN_KEY` and restarting the serv
 
 | Status | Answer | When |
 |---|---|---|
-| `401` | `{"error": "invalid or missing admin key"}` | An admin route without the admin key. |
-| `401` | `{"error": "missing API key"}` | No `Authorization: Bearer` header. |
-| `401` | `{"error": "invalid API key for this instance"}` | Unknown key, or the key of **another** instance. |
-| `403` | `{"error": "this key can only read"}` (or `… read and send messages`) | A limited key on a route that needs more access. |
-| `403` | `{"error": "this key cannot reach this chat"}` | A limited key on a chat that is not in its `chats`. |
-| `429` | `{"error": "too many wrong API keys from this address: try again in 15 minutes"}` | The address sent 10 wrong keys within 10 minutes (below). |
+| `401` | `{"error": "invalid or missing admin key", "code": "unauthorized"}` | An admin route without the admin key. |
+| `401` | `{"error": "missing API key", "code": "unauthorized"}` | No `Authorization: Bearer` header. |
+| `401` | `{"error": "invalid API key for this instance", "code": "unauthorized"}` | Unknown key, or the key of **another** instance. |
+| `403` | `{"error": "this key can only read", "code": "key_scope"}` (or `… read and send messages`) | A limited key on a route that needs more access. |
+| `403` | `{"error": "this key cannot reach this chat", "code": "key_scope"}` | A limited key on a chat that is not in its `chats`. |
+| `429` | `{"error": "too many wrong API keys from this address: try again in 15 minutes", "code": "too_many_wrong_keys"}` | The address sent 10 wrong keys within 10 minutes (below). |
 
 **Wrong keys.** An address that sends 10 wrong keys within 10 minutes is answered `429`, with
 `Retry-After`, for 15 minutes, without the key being checked. An address that used a right key in

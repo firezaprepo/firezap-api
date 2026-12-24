@@ -10,11 +10,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math"
 	"net"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -207,7 +209,7 @@ func (s *Server) Handler() http.Handler {
 
 	s.routes = mux
 
-	return s.logRequests(mux)
+	return s.logRequests(jsonFallback(mux))
 }
 
 func (s *Server) root(w http.ResponseWriter, r *http.Request) {
@@ -677,70 +679,88 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		// Nothing was sent: the caller can retry after the given number of seconds.
 		secs := int(math.Ceil(limited.RetryAfter.Seconds()))
 		w.Header().Set("Retry-After", strconv.Itoa(secs))
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": limited.Reason, "retryAfter": secs})
+		writeCodeWith(w, http.StatusTooManyRequests, codeRateLimited, limited.Reason, map[string]any{"retryAfter": secs})
 	case errors.Is(err, store.ErrNotFound):
-		writeError(w, http.StatusNotFound, "instance not found")
-	case errors.Is(err, instance.ErrExists):
-		writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, instance.ErrNotConnected), errors.Is(err, instance.ErrAlreadyLinked),
-		errors.Is(err, instance.ErrCloudUnsupported), errors.Is(err, instance.ErrNotCloud),
-		errors.Is(err, instance.ErrOptedOut), errors.Is(err, instance.ErrSendLogOff),
-		errors.Is(err, instance.ErrCloudLocked):
-		writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, instance.ErrCloudConfig), errors.Is(err, instance.ErrInvalidTemplate),
-		errors.Is(err, instance.ErrInvalidInteractive), errors.Is(err, instance.ErrInvalidOptOut),
-		errors.Is(err, instance.ErrInvalidLocation), errors.Is(err, instance.ErrInvalidPoll),
-		errors.Is(err, instance.ErrInvalidStatus), errors.Is(err, instance.ErrInvalidProfile),
-		errors.Is(err, instance.ErrInvalidSendQuery), errors.Is(err, instance.ErrInvalidChatChange),
-		errors.Is(err, instance.ErrInvalidPrivacy):
-		writeError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, instance.ErrNotOptedOut):
-		writeError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, instance.ErrOutsideWindow):
-		writeError(w, http.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, instance.ErrInvalidRecipient), errors.Is(err, instance.ErrInvalidMedia),
-		errors.Is(err, instance.ErrInvalidReaction), errors.Is(err, instance.ErrInvalidMessageRef),
-		errors.Is(err, instance.ErrInvalidGroup), errors.Is(err, instance.ErrOverLimit),
-		errors.Is(err, instance.ErrInvalidPresence), errors.Is(err, instance.ErrInvalidCall),
-		errors.Is(err, instance.ErrInvalidContact), errors.Is(err, instance.ErrInvalidMention):
-		writeError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, instance.ErrLabelNotFound):
-		writeError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, instance.ErrInvalidLabel):
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeCode(w, http.StatusNotFound, codeInstanceNotFound, "instance not found")
 	case errors.Is(err, instance.ErrLabelsSyncing):
 		w.Header().Set("Retry-After", "60")
-		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "retryAfter": 60})
-	case errors.Is(err, instance.ErrNoPhoto):
-		writeError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, instance.ErrPhotoHidden):
-		writeError(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, instance.ErrMediaTooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, err.Error())
-	case errors.Is(err, instance.ErrNotOnWhatsApp):
-		writeError(w, http.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, instance.ErrSendFailed):
-		s.log.Warn("send failed", "error", err)
-		writeError(w, http.StatusBadGateway, err.Error())
-	case errors.Is(err, instance.ErrMediaGone):
-		writeError(w, http.StatusGone, err.Error())
-	case errors.Is(err, context.DeadlineExceeded):
-		writeError(w, http.StatusGatewayTimeout, "the operation timed out: "+err.Error())
-	case s.cloudFail(w, err):
+		writeCodeWith(w, http.StatusConflict, codeLabelsSyncing, err.Error(), map[string]any{"retryAfter": 60})
 	default:
+		if status, code, ok := failStatus(err); ok {
+			if status == http.StatusBadGateway {
+				s.log.Warn("send failed", "error", err)
+			}
+			writeCode(w, status, code, err.Error())
+			return
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			writeCode(w, http.StatusGatewayTimeout, codeTimeout, "the operation timed out: "+err.Error())
+			return
+		}
+		if s.cloudFail(w, err) {
+			return
+		}
 		if status, msg, ok := whatsappStatus(err); ok {
+			code := whatsappCode(err, status)
 			if status == http.StatusTooManyRequests {
 				// WhatsApp does not say how long; a minute is what it usually takes to let go.
 				w.Header().Set("Retry-After", strconv.Itoa(whatsappRetryAfter))
-				writeJSON(w, status, map[string]any{"error": msg, "retryAfter": whatsappRetryAfter})
+				writeCodeWith(w, status, code, msg, map[string]any{"retryAfter": whatsappRetryAfter})
 				return
 			}
-			writeError(w, status, msg)
+			writeCode(w, status, code, msg)
 			return
 		}
 		s.log.Error("request failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "internal error")
+		writeCode(w, http.StatusInternalServerError, codeInternal, "internal error")
 	}
+}
+
+// failStatus maps the errors of the instance package to a status and a code. Errors that are
+// not here are WhatsApp's own (whatsappStatus), Meta's (cloudFail) or unexpected (500).
+func failStatus(err error) (int, string, bool) {
+	for _, m := range failCodes {
+		for _, e := range m.errs {
+			if errors.Is(err, e) {
+				return m.status, m.code, true
+			}
+		}
+	}
+	return 0, "", false
+}
+
+var failCodes = []struct {
+	status int
+	code   string
+	errs   []error
+}{
+	{http.StatusConflict, codeInstanceExists, []error{instance.ErrExists}},
+	{http.StatusConflict, codeNotConnected, []error{instance.ErrNotConnected}},
+	{http.StatusConflict, codeAlreadyLinked, []error{instance.ErrAlreadyLinked}},
+	{http.StatusConflict, codeCloudUnsupported, []error{instance.ErrCloudUnsupported}},
+	{http.StatusConflict, codeCloudOnly, []error{instance.ErrNotCloud}},
+	{http.StatusConflict, codeOptedOut, []error{instance.ErrOptedOut}},
+	{http.StatusConflict, codeSendLogOff, []error{instance.ErrSendLogOff}},
+	{http.StatusConflict, codeCloudLocked, []error{instance.ErrCloudLocked}},
+	{http.StatusBadRequest, codeInvalidRequest, []error{
+		instance.ErrCloudConfig, instance.ErrInvalidTemplate, instance.ErrInvalidInteractive,
+		instance.ErrInvalidOptOut, instance.ErrInvalidLocation, instance.ErrInvalidPoll,
+		instance.ErrInvalidStatus, instance.ErrInvalidProfile, instance.ErrInvalidSendQuery,
+		instance.ErrInvalidChatChange, instance.ErrInvalidPrivacy, instance.ErrInvalidRecipient,
+		instance.ErrInvalidMedia, instance.ErrInvalidReaction, instance.ErrInvalidMessageRef,
+		instance.ErrInvalidGroup, instance.ErrOverLimit, instance.ErrInvalidPresence,
+		instance.ErrInvalidCall, instance.ErrInvalidContact, instance.ErrInvalidMention,
+		instance.ErrInvalidLabel,
+	}},
+	{http.StatusNotFound, codeNotOptedOut, []error{instance.ErrNotOptedOut}},
+	{http.StatusNotFound, codeLabelNotFound, []error{instance.ErrLabelNotFound}},
+	{http.StatusNotFound, codeNoPhoto, []error{instance.ErrNoPhoto}},
+	{http.StatusForbidden, codePhotoHidden, []error{instance.ErrPhotoHidden}},
+	{http.StatusUnprocessableEntity, codeOutsideWindow, []error{instance.ErrOutsideWindow}},
+	{http.StatusUnprocessableEntity, codeNotOnWhatsApp, []error{instance.ErrNotOnWhatsApp}},
+	{http.StatusRequestEntityTooLarge, codeTooLarge, []error{instance.ErrMediaTooLarge}},
+	{http.StatusBadGateway, codeSendFailed, []error{instance.ErrSendFailed}},
+	{http.StatusGone, codeMediaGone, []error{instance.ErrMediaGone}},
 }
 
 // hostOnly drops the port from a Host header.
@@ -778,20 +798,63 @@ func decodeLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) b
 			writeError(w, http.StatusRequestEntityTooLarge, "request body is too large")
 			return false
 		}
-		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		writeError(w, http.StatusBadRequest, "invalid JSON body: "+jsonProblem(err))
 		return false
 	}
 	return true
+}
+
+// jsonProblem says what is wrong with a JSON body, naming the field when there is one.
+func jsonProblem(err error) string {
+	var syntax *json.SyntaxError
+	var typ *json.UnmarshalTypeError
+	switch {
+	case errors.Is(err, io.EOF):
+		return "the body is empty"
+	case errors.As(err, &syntax):
+		return fmt.Sprintf("malformed JSON at byte %d", syntax.Offset)
+	case errors.As(err, &typ) && typ.Field != "":
+		return fmt.Sprintf("%q must be %s", clip(typ.Field), jsonKind(typ.Type))
+	case errors.As(err, &typ):
+		return "the body must be " + jsonKind(typ.Type)
+	}
+	if f, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+		return "unknown field " + clip(f)
+	}
+	return "malformed JSON"
+}
+
+func jsonKind(t reflect.Type) string {
+	switch t.Kind() {
+	case reflect.String:
+		return "a string"
+	case reflect.Bool:
+		return "true or false"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return "a whole number"
+	case reflect.Float32, reflect.Float64:
+		return "a number"
+	case reflect.Slice, reflect.Array:
+		return "a list"
+	case reflect.Map, reflect.Struct:
+		return "an object"
+	}
+	return "of another type"
+}
+
+// clip keeps what the caller sent short in an error message.
+func clip(s string) string {
+	if r := []rune(s); len(r) > 64 {
+		return string(r[:64]) + "…"
+	}
+	return s
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
-}
-
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"error": msg})
 }
 
 type statusRecorder struct {

@@ -39,7 +39,7 @@ envio). Quando a fila está cheia, ou o ritmo seguraria a mensagem por tempo dem
 `429 Too Many Requests` com o cabeçalho `Retry-After` e `retryAfter` (em segundos) no corpo:
 
 ```json
-{ "error": "the sending limit of this instance was reached", "retryAfter": 12 }
+{ "error": "the sending limit of this instance was reached", "code": "rate_limited", "retryAfter": 12 }
 ```
 
 **Nada foi enviado**, então é seguro mandar de novo depois desse tempo. Uma única requisição maior
