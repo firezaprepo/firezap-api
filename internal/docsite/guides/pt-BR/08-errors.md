@@ -26,6 +26,8 @@ você não conhece, decida pelo status HTTP.
 | Código | Status | Significado |
 |---|---|---|
 | `invalid_request` | 400 | O pedido não pode funcionar; a mensagem diz qual campo. |
+| `message_not_remembered` | 400 | Editar, apagar ou reagir só pelo `messageId`, mas este número não mandou essa mensagem nos últimos dias: mande também o `chat`. |
+| `call_not_remembered` | 400 | Recusar só pelo `callId`, mas essa ligação não tocou nos últimos minutos: mande também o `from`. |
 | `unauthorized` | 401 | Chave ausente ou errada, ou a chave de outra instância. |
 | `key_scope` | 403 | Uma [chave limitada](03-authentication.md) numa rota ou conversa que ela não alcança. |
 | `photo_hidden` | 403 | A foto de perfil está oculta para este número. |

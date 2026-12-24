@@ -7,6 +7,17 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+### Added
+
+- Error codes `message_not_remembered` (edit, delete or react by `messageId` alone, for a message
+  this number did not send in the last days: send `chat` too) and `call_not_remembered` (reject by
+  `callId` alone, for a call that did not ring in the last minutes: send `from` too). Both were
+  `invalid_request`, which an integration could only tell apart by the message.
+
+### Documentation
+
+- Receipts may arrive more than once, one per device of the recipient: keep the furthest status.
+
 ## [0.17.0] - 2026-12-24
 
 ### Added

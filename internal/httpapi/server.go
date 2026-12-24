@@ -742,6 +742,8 @@ var failCodes = []struct {
 	{http.StatusConflict, codeOptedOut, []error{instance.ErrOptedOut}},
 	{http.StatusConflict, codeSendLogOff, []error{instance.ErrSendLogOff}},
 	{http.StatusConflict, codeCloudLocked, []error{instance.ErrCloudLocked}},
+	{http.StatusBadRequest, codeMessageNotRemembered, []error{instance.ErrMessageNotRemembered}},
+	{http.StatusBadRequest, codeCallNotRemembered, []error{instance.ErrCallNotRemembered}},
 	{http.StatusBadRequest, codeInvalidRequest, []error{
 		instance.ErrCloudConfig, instance.ErrInvalidTemplate, instance.ErrInvalidInteractive,
 		instance.ErrInvalidOptOut, instance.ErrInvalidLocation, instance.ErrInvalidPoll,

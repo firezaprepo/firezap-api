@@ -48,6 +48,8 @@ func TestFailCodes(t *testing.T) {
 		{instance.ErrSendLogOff, 409, codeSendLogOff},
 		{instance.ErrLabelsSyncing, 409, codeLabelsSyncing},
 		{fmt.Errorf("%w: x", instance.ErrInvalidMedia), 400, codeInvalidRequest},
+		{fmt.Errorf("%w: %w — x", instance.ErrInvalidMessageRef, instance.ErrMessageNotRemembered), 400, codeMessageNotRemembered},
+		{fmt.Errorf("%w: %w — x", instance.ErrInvalidCall, instance.ErrCallNotRemembered), 400, codeCallNotRemembered},
 		{instance.ErrLabelNotFound, 404, codeLabelNotFound},
 		{instance.ErrNotOptedOut, 404, codeNotOptedOut},
 		{instance.ErrNoPhoto, 404, codeNoPhoto},

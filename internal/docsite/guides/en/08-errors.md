@@ -25,6 +25,8 @@ status.
 | Code | Status | Meaning |
 |---|---|---|
 | `invalid_request` | 400 | The request cannot work; the message says which field. |
+| `message_not_remembered` | 400 | Edit, delete or react by `messageId` alone, but this number did not send that message in the last days: send `chat` too. |
+| `call_not_remembered` | 400 | Reject by `callId` alone, but that call did not ring in the last minutes: send `from` too. |
 | `unauthorized` | 401 | Missing or wrong key, or the key of another instance. |
 | `key_scope` | 403 | A [limited key](03-authentication.md) on a route or chat it may not reach. |
 | `photo_hidden` | 403 | The profile photo is hidden from this number. |

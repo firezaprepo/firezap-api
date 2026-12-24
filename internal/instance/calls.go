@@ -21,6 +21,10 @@ import (
 // ErrInvalidCall is returned for a call request that cannot work.
 var ErrInvalidCall = errors.New("invalid call request")
 
+// ErrCallNotRemembered is a call given only by its id that did not ring in the last minutes: the
+// caller has to say who called ("from"). It is also an ErrInvalidCall.
+var ErrCallNotRemembered = errors.New("from is required")
+
 // maxRejectMessage bounds the text sent to a caller after an automatic rejection.
 const maxRejectMessage = 1000
 
@@ -76,8 +80,8 @@ func (m *Manager) RejectCall(ctx context.Context, id, from, callID string) error
 	if strings.TrimSpace(from) == "" {
 		var ok bool
 		if jid, ok = rt.calls.caller(callID, time.Now()); !ok {
-			return fmt.Errorf("%w: from is required — no call with this callId rang in the last %d minutes",
-				ErrInvalidCall, int(callMemory.Minutes()))
+			return fmt.Errorf("%w: %w — no call with this callId rang in the last %d minutes",
+				ErrInvalidCall, ErrCallNotRemembered, int(callMemory.Minutes()))
 		}
 	} else if jid, err = ParseRecipient(from); err != nil {
 		return err

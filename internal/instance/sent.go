@@ -2,6 +2,7 @@ package instance
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -34,10 +35,14 @@ func (m *Manager) rememberSent(rt *runtime, messageID, chat string) {
 	}()
 }
 
+// ErrMessageNotRemembered is a message given only by its id that this number did not send in
+// the last days: the caller has to say the chat. It is also an ErrInvalidMessageRef.
+var ErrMessageNotRemembered = errors.New("chat is required")
+
 // errUnknownMessage explains why a message given only by its id cannot be found.
 func errUnknownMessage() error {
-	return fmt.Errorf("%w: chat is required — the message is not one this number sent in the last %d days",
-		ErrInvalidMessageRef, int(sentRetention.Hours()/24))
+	return fmt.Errorf("%w: %w — the message is not one this number sent in the last %d days",
+		ErrInvalidMessageRef, ErrMessageNotRemembered, int(sentRetention.Hours()/24))
 }
 
 // sentChat returns the chat of a message this number sent recently.
