@@ -12,6 +12,23 @@ Cada versão é publicada de três formas:
 
 `GET /` informa a versão que o servidor está rodando.
 
+## 0.14.1 — 24/12/2026
+
+### Corrigido
+
+- Um receptor de webhook travado ou fora do ar não atrasa mais os eventos dos outros. Cada webhook
+  tem a sua fila (4 entregas ao mesmo tempo, 16 para o webhook global); um receptor que estoura o
+  tempo ou responde `5xx`/`429`/`408` fica pausado pela próxima espera de nova tentativa (até 5
+  minutos) e é testado com um evento por vez. Os eventos dele ainda falham depois de cerca de
+  1 h 40 min, como antes.
+- As conexões com o banco ficam abertas entre as requisições (`DB_MAX_CONNS`, padrão 40). Sob carga,
+  quase toda requisição abria uma conexão nova; um `GET /instances/{id}` autenticado passou de
+  cerca de 350 para cerca de 9.800 requisições por segundo no mesmo hardware.
+- `GET /instances/{id}` e `GET /instances/{id}/webhook` contam só os eventos em espera daquela
+  instância.
+- Uma enxurrada de chaves erradas de muitos endereços não inunda mais o log (até 20 linhas por
+  minuto, depois um total).
+
 ## 0.14.0 — 24/12/2026
 
 ### Novo

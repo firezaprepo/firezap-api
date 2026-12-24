@@ -11,6 +11,21 @@ Each version is published three ways:
 
 `GET /` reports the version the server is running.
 
+## 0.14.1 — 2026-12-24
+
+### Fixed
+
+- A webhook receiver that hangs or is down no longer delays everyone else's events. Each webhook
+  has its own lane (4 deliveries at once, 16 for the global webhook); a receiver that times out or
+  answers `5xx`/`429`/`408` is paused for the next retry wait (up to 5 minutes) and probed one
+  event at a time. Its events still fail after about 1 h 40 min, as before.
+- Database connections are kept open between requests (`DB_MAX_CONNS`, default 40). Under load
+  almost every request used to open a new connection; an authenticated `GET /instances/{id}` went
+  from about 350 to about 9,800 requests per second on the same hardware.
+- `GET /instances/{id}` and `GET /instances/{id}/webhook` count only that instance's waiting events.
+- A flood of wrong keys from many addresses no longer floods the log (up to 20 lines a minute, then
+  a total).
+
 ## 0.14.0 — 2026-12-24
 
 ### Added
