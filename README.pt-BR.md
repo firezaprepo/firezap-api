@@ -4,7 +4,7 @@
 
 **API de WhatsApp open source com painel próprio — instâncias, grupos, webhooks e mais.**
 
-[English](README.md) · **Português (Brasil)**
+[English](README.md) · **Português (Brasil)** · [Documentação](https://firezaprepo.github.io/firezap-api/)
 
 ![release](https://img.shields.io/github/v/release/firezaprepo/firezap-api)
 ![licença](https://img.shields.io/badge/licen%C3%A7a-Apache%202.0-blue)
@@ -260,7 +260,8 @@ admin, ou a chave da instância nas rotas da instância. **Chaves limitadas** de
 leem, ou leem e enviam, e podem ficar presas a alguns chats: dê uma para cada integração ou agente
 de IA (`POST /instances/{id}/keys`, ou pelo painel). A referência completa — cada rota,
 requisição, resposta e evento, com exemplos, em português e inglês — é servida pela própria API
-em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`.
+em **`/docs/`**, e o arquivo OpenAPI 3.1 em `/docs/openapi.json`. A mesma página, da versão mais
+recente, está na internet em **[firezaprepo.github.io/firezap-api](https://firezaprepo.github.io/firezap-api/)**.
 
 | Método | Rota | Descrição |
 |---|---|---|

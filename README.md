@@ -4,7 +4,7 @@
 
 **Open-source WhatsApp API with a built-in dashboard — instances, groups, webhooks and more.**
 
-**English** · [Português (Brasil)](README.pt-BR.md)
+**English** · [Português (Brasil)](README.pt-BR.md) · [Documentation](https://firezaprepo.github.io/firezap-api/)
 
 ![release](https://img.shields.io/github/v/release/firezaprepo/firezap-api)
 ![license](https://img.shields.io/badge/license-Apache%202.0-blue)
@@ -257,7 +257,8 @@ instance key for instance routes. **Limited keys** of an instance can only read,
 optionally only some chats: give one to each integration or AI agent
 (`POST /instances/{id}/keys`, or the dashboard). The complete reference — every route, request, response and
 event, with examples, in English and Portuguese — is served by the API at **`/docs/`**, and the
-OpenAPI 3.1 file at `/docs/openapi.json`.
+OpenAPI 3.1 file at `/docs/openapi.json`. The same page, for the latest release, is online at
+**[firezaprepo.github.io/firezap-api](https://firezaprepo.github.io/firezap-api/)**.
 
 | Method | Route | Description |
 |---|---|---|

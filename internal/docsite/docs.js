@@ -4,6 +4,10 @@
 "use strict";
 
 (function () {
+  // The same page is also published as a static site (GitHub Pages), where index.html carries
+  // <meta name="fz-standalone">: there is no API behind it, so no dashboard link, and the curl
+  // examples point to a placeholder address instead of this page's own.
+  const STANDALONE = document.querySelector('meta[name="fz-standalone"]') !== null;
   const GUIDES = [
     { id: "01-overview", en: "Overview", pt: "Visão geral" },
     { id: "02-quickstart", en: "Quick start", pt: "Primeiros passos" },
@@ -44,6 +48,7 @@
       endpoints: "endpoints", in: "in", values: "Values", default: "Default", streaming: "Streaming response: use curl -N or fetch() with a reader.",
       prev: "Previous", next: "Next", schemaOf: "Schema", usedAs: "Referenced by", nothing: "Nothing matches.",
       tryIt: "Replace $FZ_ADMIN_KEY / $INSTANCE_KEY with your key.",
+      standalone: "Documentation of the latest release. Your own server shows the documentation of its version at /docs/.",
     },
     "pt-BR": {
       reference: "Referência", menu: "Menu", dashboard: "Painel", openapi: "OpenAPI (JSON)", loading: "Carregando…",
@@ -63,6 +68,7 @@
       endpoints: "rotas", in: "em", values: "Valores", default: "Padrão", streaming: "Resposta contínua (stream): use curl -N ou fetch() com leitor.",
       prev: "Anterior", next: "Próximo", schemaOf: "Esquema", usedAs: "Usado por", nothing: "Nada encontrado.",
       tryIt: "Troque $FZ_ADMIN_KEY / $INSTANCE_KEY pela sua chave.",
+      standalone: "Documentação da versão mais recente. O seu servidor mostra a documentação da versão dele em /docs/.",
     },
   };
 
@@ -417,7 +423,7 @@
         query.push(p.name + "=" + encodeURIComponent(String(p.example !== undefined ? p.example : "")));
       }
     }
-    const full = location.origin + url + (query.length ? "?" + query.join("&") : "");
+    const full = (STANDALONE ? "https://your-server" : location.origin) + url + (query.length ? "?" + query.join("&") : "");
     const lines = [];
     const flags = op["x-streaming"] ? "curl -N" : "curl";
     lines.push(flags + (method !== "get" ? " -X " + method.toUpperCase() : "") + " " + shellQuote(full));
@@ -698,6 +704,10 @@
   }
 
   document.addEventListener("DOMContentLoaded", async () => {
+    if (STANDALONE) {
+      document.getElementById("dashboard-link").remove();
+      document.getElementById("sidebar").prepend(el("p", { class: "muted small standalone-note", "data-i18n": "standalone" }));
+    }
     applyLanguage();
     document.getElementById("lang").addEventListener("change", (e) => {
       lang = e.target.value === "pt-BR" ? "pt-BR" : "en";

@@ -7,6 +7,12 @@ image (`ghcr.io/firezaprepo/firezap-api:X.Y.Z`).
 
 ## [Unreleased]
 
+### Documentation
+
+- The documentation page is also online, for the latest release, at
+  https://firezaprepo.github.io/firezap-api/ (published by the Pages workflow on every release
+  tag). There the dashboard link is hidden and the curl examples use a placeholder address.
+
 ## [0.18.0] - 2026-12-24
 
 ### Added

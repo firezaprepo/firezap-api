@@ -1,0 +1,60 @@
+# Publishes the documentation page (the same files the server serves at /docs/) to GitHub Pages,
+# at https://firezaprepo.github.io/firezap-api/. It runs for every release tag vX.Y.Z, so the
+# site always shows the latest release, never unreleased work on main.
+#
+# To publish again by hand (for example after a fix to a guide), run it on the latest tag:
+#   gh workflow run pages.yml --ref vX.Y.Z
+# The github-pages environment allows main and tags v* to deploy (Settings > Environments).
+#
+# The page itself is not changed: the build only adds <meta name="fz-standalone">, which tells
+# docs.js that there is no API behind it (no dashboard link, curl examples to a placeholder
+# address), and a Content-Security-Policy meta, since Pages cannot send the server's headers.
+# Actions are pinned by commit, like in ci.yml.
+name: Pages
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Assemble the site
+        run: |
+          set -eu
+          mkdir _site
+          cd internal/docsite
+          cp -r index.html docs.css docs.js favicon.svg openapi.json guides ../../_site/
+          cd ../../_site
+          csp="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
+          sed -i "s|<meta name=\"referrer\" content=\"no-referrer\">|&\n<meta name=\"fz-standalone\" content=\"\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"$csp\">|" index.html
+          grep -q 'name="fz-standalone"' index.html
+          grep -q 'http-equiv="Content-Security-Policy"' index.html
+          echo "version: $(grep -m1 -o '"version": "[^"]*"' openapi.json)"
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
